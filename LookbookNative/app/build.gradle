@@ -18,8 +18,8 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
-        // PC Wi-Fi IP for FastAPI dev server (use http://10.0.2.2:8000/ for emulator)
-        buildConfigField "String", "BACKEND_BASE_URL", "\"http://192.168.170.22:8000/\""
+        // Production FastAPI backend on Vercel (HTTPS, works on any network)
+        buildConfigField "String", "BACKEND_BASE_URL", "\"https://lookbook-eight-indol.vercel.app/\""
     }
 
     buildTypes {
