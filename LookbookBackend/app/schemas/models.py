@@ -1,0 +1,171 @@
+from datetime import date, datetime
+from enum import Enum
+
+from pydantic import BaseModel, Field
+
+
+class Category(str, Enum):
+    TOPS = "TOPS"
+    BOTTOMS = "BOTTOMS"
+    OUTERWEAR = "OUTERWEAR"
+    DRESSES = "DRESSES"
+    SHOES = "SHOES"
+    UNKNOWN = "UNKNOWN"
+
+
+class ColourFamily(str, Enum):
+    WHITE = "WHITE"
+    BLACK = "BLACK"
+    BEIGE = "BEIGE"
+    GREY = "GREY"
+    NAVY = "NAVY"
+    GREEN = "GREEN"
+    BLUE = "BLUE"
+    BROWN = "BROWN"
+    RED = "RED"
+    PINK = "PINK"
+    YELLOW = "YELLOW"
+    MULTI = "MULTI"
+    UNKNOWN = "UNKNOWN"
+
+
+class Pattern(str, Enum):
+    SOLID = "SOLID"
+    STRIPED = "STRIPED"
+    CHECKED = "CHECKED"
+    FLORAL = "FLORAL"
+    GRAPHIC = "GRAPHIC"
+    DENIM = "DENIM"
+    UNKNOWN = "UNKNOWN"
+
+
+class Formality(str, Enum):
+    CASUAL = "CASUAL"
+    SMART_CASUAL = "SMART_CASUAL"
+    FORMAL = "FORMAL"
+
+
+class Vibe(str, Enum):
+    MINIMALIST = "MINIMALIST"
+    SMART = "SMART"
+    STREETWEAR = "STREETWEAR"
+    COZY = "COZY"
+
+
+class Occasion(str, Enum):
+    WORK = "WORK"
+    CASUAL = "CASUAL"
+    WEEKEND = "WEEKEND"
+    FORMAL = "FORMAL"
+    EVENING = "EVENING"
+
+
+class UserSyncRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    height_cm: int = Field(default=170, ge=100, le=250)
+    weight_kg: float = Field(default=65.0, ge=25.0, le=300.0)
+    face_color_label: str = ""
+    face_color_hex: str = ""
+    style: str = "Minimalist & Neutral"
+
+
+class UserUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    height_cm: int | None = Field(default=None, ge=100, le=250)
+    weight_kg: float | None = Field(default=None, ge=25.0, le=300.0)
+    face_color_label: str | None = None
+    face_color_hex: str | None = None
+    style: str | None = None
+
+
+class UserProfileResponse(BaseModel):
+    id: str
+    firebase_uid: str
+    email: str
+    name: str
+    height_cm: int
+    weight_kg: float
+    face_color_label: str
+    face_color_hex: str
+    style: str
+    created_at: datetime | None = None
+
+
+class WardrobeItemCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    brand: str = ""
+    size: str = ""
+    category: Category
+    colour: ColourFamily
+    pattern: Pattern = Pattern.SOLID
+    formality: Formality = Formality.CASUAL
+    vibes: list[Vibe] = Field(default_factory=list)
+    image_url: str | None = None
+    imagekit_file_id: str | None = None
+
+
+class WardrobeItemUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    brand: str | None = None
+    size: str | None = None
+    category: Category | None = None
+    colour: ColourFamily | None = None
+    pattern: Pattern | None = None
+    formality: Formality | None = None
+    vibes: list[Vibe] | None = None
+    image_url: str | None = None
+    imagekit_file_id: str | None = None
+
+
+class WardrobeItemResponse(BaseModel):
+    id: str
+    user_id: str
+    name: str
+    brand: str
+    size: str
+    category: Category
+    colour: ColourFamily
+    pattern: Pattern
+    formality: Formality
+    vibes: list[Vibe]
+    image_url: str | None = None
+    imagekit_file_id: str | None = None
+    created_at: datetime | None = None
+
+
+class WornLogCreate(BaseModel):
+    outfit_id: str = Field(min_length=1)
+    item_ids: list[str] = Field(default_factory=list)
+    occasion: Occasion
+    worn_date: date | None = None
+
+
+class WornLogResponse(BaseModel):
+    id: str
+    user_id: str
+    outfit_id: str
+    item_ids: list[str]
+    occasion: Occasion
+    worn_date: date
+    created_at: datetime | None = None
+
+
+class ScoreBreakdownSchema(BaseModel):
+    completeness: int = Field(ge=0, le=40)
+    colour: int = Field(ge=0, le=20)
+    formality: int = Field(ge=0, le=25)
+    vibe: int = Field(ge=0, le=15)
+
+    @property
+    def total(self) -> int:
+        return self.completeness + self.colour + self.formality + self.vibe
+
+
+class ScoredOutfitResponse(BaseModel):
+    id: str
+    title: str
+    items: list[WardrobeItemResponse]
+    occasion: Occasion
+    score: ScoreBreakdownSchema
+    why_it_works: list[str]
+    match_percent: int = Field(ge=0, le=100)

@@ -1,0 +1,21 @@
+﻿# Secrets & local config
+LookbookBackend/.env
+LookbookBackend/firebase-service-account.json
+LookbookNative/local.properties
+LookbookNative/app/google-services.json
+
+# Python / Backend
+LookbookBackend/.venv/
+LookbookBackend/venv/
+LookbookBackend/__pycache__/
+LookbookBackend/.pytest_cache/
+*.pyc
+
+# Android / Gradle / IDE
+LookbookNative/.gradle/
+LookbookNative/.kotlin/
+LookbookNative/.idea/
+LookbookNative/build/
+LookbookNative/app/build/
+*.apk
+*.aab
