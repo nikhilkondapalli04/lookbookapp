@@ -1,10 +1,31 @@
 # LOOKBOOK — AI Fashion & Wardrobe (Android)
 
-LOOKBOOK is a native Android app written in Kotlin with Jetpack Compose. It has two implemented objectives: **automated wardrobe digitization** (pick or shoot a garment photo, run an on-device colour/pattern/category tagger, let the user correct the tags, then store the item in a structured wardrobe) and **explainable outfit recommendation** (generate Top×Bottom and Dress outfits from the user's own wardrobe, rank them for an occasion and optional vibe, and show the score breakdown and the reason for every point). A local account system (name, email, password, height, weight, face-colour scan, style) keeps one isolated wardrobe shelf per normalized email; accounts and profiles persist in `SharedPreferences`, while the wardrobe itself is currently in-memory. The actual application lives in `LookbookNative/`; the repository root also contains the original single-page web prototype `app.html`, presentation decks, and older planning notes.
+**LOOKBOOK** is a native Android fashion and digital-wardrobe application built with **Kotlin** and **Jetpack Compose**, backed by a **FastAPI** server (`LookbookBackend/`), **Firebase Authentication**, **Supabase** (Postgres), **ImageKit** (media CDN), and **AI-powered outfit recommendations** (Gemini / OpenAI / Claude with on-device rule-based fallback).
 
 > Documentation language: **English**. The existing docs and all code comments are written in English.
->
-> A copy of this document lives at [`LookbookNative/README.md`](LookbookNative/README.md). Keep the two in sync; this root file is canonical.
+
+---
+
+## App Features
+
+### 1. Authentication & Two-Step Profile Setup
+- **Firebase Email/Password & Google Sign-In:** Sign up or log in using Email/Password or **Continue with Google** (Android Credential Manager + Firebase Auth).
+- **Complete Your Profile (`CompleteProfileScreen`):** After creating an account or signing in with Google for the first time, users enter their **Full Name**, **Height (cm)**, **Weight (kg)**, **Style preference** (`Minimalist & Neutral`, `Smart Casual`, `Streetwear`, `Cozy`), and complete a **Face Colour Scan** (camera or gallery photo → skin-tone label + hex).
+- **Per-User Isolation:** Every user's profile, wardrobe, and worn history are isolated by their Firebase UID / normalized email.
+
+### 2. Automated Wardrobe Digitization
+- **Camera & Gallery Import:** Capture a garment photo with the camera or pick one from the gallery from the **Wardrobe** screen.
+- **On-Device Auto-Tagging (`ImageTagger`):** Automatically detects dominant **Colour**, **Pattern** (Solid, Striped, Checked, Floral, Graphic, Denim), and **Category** with confidence scores and a human-readable explanation.
+- **Tag Review & Cloud Storage (`CollectionsScreen`):** Review or edit the garment's name, category, colour, pattern, formality, and vibe, then save. Photos are uploaded to **ImageKit** (`/lookbook/{firebase_uid}/`) and metadata is persisted in **Supabase** (`wardrobe_items`), with offline local caching in `WardrobeStore`.
+
+### 3. Explainable AI Outfit Recommendations
+- **Occasion & Vibe Filtering (`DiscoverScreen`):** Filter outfits by **Occasion** (`Work`, `Casual`, `Weekend`, `Formal`, `Evening`) and optional **Vibe** (`Minimalist`, `Smart`, `Streetwear`, `Cozy`).
+- **AI + Rule-Based Scoring:** Calls the FastAPI `POST /recommendations` endpoint (powered by **Gemini**, **OpenAI**, or **Anthropic**, avoiding recently worn outfits) and seamlessly falls back to the on-device `OutfitRecommender` when offline.
+- **Transparent Score Breakdown (`OutfitDetailScreen`):** Every recommended outfit displays a 100-point breakdown (**Completeness /40**, **Colour Harmony /20**, **Formality Fit /25**, **Vibe Match /15**) and bulleted **"Why this works"** explanations.
+
+### 4. Worn-Outfit History & Theme Support
+- **Log as Worn Today:** Records the selected outfit (`outfit_id`, `item_ids`, `occasion`, `worn_date`) to **Supabase** (`worn_logs`) via `POST /outfits/log-worn`.
+- **Light & Dark Mode:** Full Material 3 Light and Dark themes with Playfair Display headings and Inter body typography.
 
 ---
 
@@ -35,25 +56,21 @@ These are hard constraints the current code relies on. Each entry states **why**
 
 **Working now (verified in this codebase):**
 
-- 7 Compose screens: Onboarding, Login, BuildWardrobe, Wardrobe, Collections, Discover, OutfitDetail.
-- Navigation with `NavHost` and a parameterized detail route.
-- Local sign-up and login with validation, SHA-256 password hashing, session restore, and per-email wardrobe shelves.
-- On-device image tagging for colour, pattern, and a deliberately cautious category guess, each with a confidence value.
-- Review-and-correct flow that saves a structured `ClothingItem`.
-- Rule-based outfit ranking with four explainable score components and human-readable reasons.
-- Score-bar detail screen and an outfit card list with expandable reasons.
-- 16 unit tests, all passing; `assembleDebug` produces an APK.
+- 8 Compose screens: Onboarding, Login, BuildWardrobe (Account Creation), CompleteProfile, Wardrobe, Collections, Discover, OutfitDetail.
+- Navigation with `NavHost` and a parameterized detail route (`outfit_detail/{outfitId}`).
+- Firebase Authentication (Email/Password + Google Sign-In via Credential Manager) with local `SharedPreferences` fallback and per-email wardrobe shelves.
+- FastAPI backend (`LookbookBackend/`) integrating **Firebase Admin** token verification, **Supabase** Postgres (`users`, `wardrobe_items`, `worn_logs`), **ImageKit** media uploads, and **Gemini / OpenAI / Anthropic** outfit recommendations.
+- On-device image tagging for colour, pattern, and category, plus review-and-correct flow.
+- Explainable outfit ranking with four score components (`/40`, `/20`, `/25`, `/15`) and human-readable reasons.
+- Worn-outfit logging (`POST /outfits/log-worn`).
+- Unit tests passing on both Android (`:app:testDebugUnitTest`) and FastAPI (`pytest`).
 
-**Partially done or limited:**
+**Partially done / future improvements:**
 
-- The wardrobe (`WardrobeStore`) is **in-memory only** and resets on process death. Accounts/profiles persist in `SharedPreferences`.
-- Gallery images are referenced by `content://` URI and sampled at runtime; camera captures live only in the in-memory `ImageCache` (max 24 entries). They may not survive process death.
-- Category/pattern tagging is a heuristic baseline, not an ML model. Category is often `UNKNOWN` with 0.30 confidence so the review screen forces confirmation.
-- Weather is a static chip (`68°F • Slightly Overcast`); no API is connected.
-- "Log as Worn Today" navigates back to Wardrobe and does **not** persist worn history.
-- "Continue with Google" is a UI stub (`onGoogle = {}`) with a Firebase setup note.
-- The "Saved" bottom tab opens `Collections`; with no pending upload it shows the static `LegacyReview` fallback.
-- The bottom-bar Home item checks `Routes.ONBOARDING` for selection, but the bar is hidden on Onboarding, so Home never renders as selected. Tapping Home while signed in redirects to Wardrobe.
+- Category/pattern tagging uses a heuristic on-device baseline (`ImageTagger`), not a trained ML vision model.
+- Weather chip (`68°F • Slightly Overcast`) is currently static; no weather API is connected yet.
+- The "Saved" bottom tab opens `Collections`; with no pending upload it shows the `LegacyReview` fallback.
+- The bottom-bar Home item checks `Routes.ONBOARDING` for selection, but the bar is hidden on Onboarding.
 
 ---
 
@@ -69,6 +86,8 @@ These are hard constraints the current code relies on. Each entry states **why**
 
 ### Commands
 
+From the repository root:
+
 ```powershell
 cd LookbookNative
 
@@ -83,6 +102,8 @@ cd LookbookNative
 # Output: app/build/outputs/apk/debug/app-debug.apk
 ```
 
+If you are already inside `LookbookNative/`, skip the `cd` and run the `.\gradlew.bat` commands directly.
+
 ### Android Studio
 
 1. `File > Open` and select the `LookbookNative` folder.
@@ -96,7 +117,7 @@ cd LookbookNative
 
 ```text
 open code/                              # repository root
-├── README.md                           # authoritative project README (this file)
+├── README.md                           # authoritative project README (mirrored by this file)
 ├── app.html                            # original single-page web prototype; reference only, not built
 ├── PROJECT_DOCS.md                     # older Capacitor plan; stale (see Open Questions)
 ├── Mini_Project_8Slides.pptx           # presentation deliverable
@@ -109,7 +130,7 @@ open code/                              # repository root
     ├── gradlew, gradlew.bat            # wrapper scripts
     ├── local.properties                # machine-specific SDK path; gitignored
     ├── .gitignore                      # build/IDE/local config exclusions
-    ├── README.md                       # full project README (mirrors this root file)
+    ├── README.md                       # full project README (this file; mirrors the root copy)
     ├── README-ANDROID-STUDIO.md        # older Android Studio notes; partly stale
     ├── TECHNOLOGY_AND_WORKFLOW.md      # older technology/workflow notes; partly stale
     └── app/
@@ -261,7 +282,7 @@ These are **suggestions derived from the codebase**, not confirmed product requi
 6. **Replace mock Google sign-in and local auth** with Firebase Auth/backend behind `AuthSession.signUp`/`signIn`, or hide the Google UI until it works.
 7. **Add wardrobe management:** edit/delete/search, image downscaling/compression, and a persistent image cache. `ImageCache` is capped at 24 entries and is memory-only.
 8. **Harden for release:** accessibility labels and focus order, loading/error states, release signing, `minifyEnabled`, and app icon/splash configuration.
-9. **Consolidate stale documentation** (`PROJECT_DOCS.md`, `TECHNOLOGY_AND_WORKFLOW.md`, `README-ANDROID-STUDIO.md`) after confirming which files should remain. This root README is authoritative.
+9. **Consolidate stale documentation** (`PROJECT_DOCS.md`, `TECHNOLOGY_AND_WORKFLOW.md`, `README-ANDROID-STUDIO.md`) after confirming which files should remain. The root `README.md` is authoritative.
 10. **Clarify the legacy root assets.** Decide whether `app.html` and the `.pptx` decks stay in the repository, move to a `docs/` or `archive/` folder, or are removed.
 
 ---
@@ -277,7 +298,7 @@ All removals below were verified with repository-wide search and followed by a s
 | `WardrobeItem`, `OutfitRecommendation`, `sampleWardrobe`, `sampleOutfits`, `filterChips` | `LookbookNative/app/src/main/java/com/lookbook/app/data/WardrobeData.kt` | Unreferenced legacy preview models and sample lists. Grep found no imports/usages; all screens now use `ClothingItem`/`WardrobeStore`. |
 | Unused imports `Color`, `ImageVector`, `Icons`, `Icons.Filled.Checkroom`, `Icons.Filled.DryCleaning`, `Icons.Filled.Iron`, `Icons.Filled.Style` | same `WardrobeData.kt` | Only used by the removed legacy models. |
 | `AuthSession.updateFace(label, hex)` | `LookbookNative/app/src/main/java/com/lookbook/app/data/Session.kt` | Public function with no callers. Face data is written only during sign-up; no post-sign-up profile editor exists. |
-| Short pointer stub in `LookbookNative/README.md` | `LookbookNative/README.md` | Replaced by a full copy of this README; the root and native copies are kept in sync manually. |
+| Short pointer stub in `LookbookNative/README.md` | `LookbookNative/README.md` | Replaced by this full project README; the root and native copies are kept in sync manually. |
 
 **Verification after removal:**
 
@@ -297,7 +318,7 @@ Total: 16 tests, 0 failures
 ## 8. Open Questions
 
 1. **`PROJECT_DOCS.md`** describes a `lookbook/` Capacitor project (Tailwind build, `www/`, iOS/Android wrapper) that does not exist in this workspace. It is stale. Should it be deleted, archived, or rewritten?
-2. **`LookbookNative/TECHNOLOGY_AND_WORKFLOW.md`** and **`LookbookNative/README-ANDROID-STUDIO.md`** overlap with the old `LookbookNative/README.md` and contain stale statements (for example, test counts of 3 and 11 versus the current 16, and "placeholder icons" while screens now use real drawables). Should they be retired?
+2. **`LookbookNative/TECHNOLOGY_AND_WORKFLOW.md`** and **`LookbookNative/README-ANDROID-STUDIO.md`** overlap with this README and contain stale statements (for example, test counts of 3 and 11 versus the current 16, and "placeholder icons" while screens now use real drawables). Should they be retired?
 3. **`app.html`** is the original web prototype (Tailwind CDN, external image URLs). It is not built or referenced by Gradle. Keep it as a design reference or archive it?
 4. **Presentation decks** `Mini_Project_8Slides.pptx` and `Mini_Project_Review-I.pptx` are deliverables, not source. Keep them at the repository root?
 5. **`LookbookNative/.git`** is in an unusual snapshot state: tracked source files are staged as deleted while copies exist as untracked files. Which directory is intended to be the Git repository root, and should the root workspace be a repository?
@@ -305,5 +326,3 @@ Total: 16 tests, 0 failures
 7. **"Saved" bottom tab** currently routes to `Collections`, which is a review screen. Should it become a true collections feature, be relabeled, or be removed?
 8. **Google sign-in** is visible but does nothing until Firebase is configured. Hide it, disable it with an explanation, or implement it?
 9. **Camera-captured items** store only an in-memory `ImageCache` bitmap and no durable URI. After process death they fall back to the default drawable. Should camera captures be written to app storage as part of the persistence work?
-#   l o o k b o o k a p p  
- 
