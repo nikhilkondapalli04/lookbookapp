@@ -10,8 +10,134 @@ from typing import Any
 
 import httpx
 import numpy as np
-from PIL import Image
-from scipy import ndimage
+from PIL import Image, ImageFilter
+try:
+    from scipy import ndimage
+except ImportError:
+    from collections import deque
+
+    class _NumpyNdimageFallback:
+        """Lightweight NumPy + Pillow drop-in for scipy.ndimage on serverless runtimes."""
+
+        @staticmethod
+        def uniform_filter(arr: np.ndarray, size: int = 3) -> np.ndarray:
+            pad = size // 2
+            padded = np.pad(arr.astype(np.float32), pad, mode="edge")
+            out = np.zeros_like(arr, dtype=np.float32)
+            for dy in range(size):
+                for dx in range(size):
+                    out += padded[dy : dy + arr.shape[0], dx : dx + arr.shape[1]]
+            return out / float(size * size)
+
+        @staticmethod
+        def sobel(arr: np.ndarray, axis: int = 0) -> np.ndarray:
+            p = np.pad(arr.astype(np.float32), 1, mode="edge")
+            h, w = arr.shape
+            if axis == 1:
+                return (
+                    (p[0:h, 2:w+2] + 2.0 * p[1:h+1, 2:w+2] + p[2:h+2, 2:w+2])
+                    - (p[0:h, 0:w] + 2.0 * p[1:h+1, 0:w] + p[2:h+2, 0:w])
+                )
+            return (
+                (p[2:h+2, 0:w] + 2.0 * p[2:h+2, 1:w+1] + p[2:h+2, 2:w+2])
+                - (p[0:h, 0:w] + 2.0 * p[0:h, 1:w+1] + p[0:h, 2:w+2])
+            )
+
+        @staticmethod
+        def binary_dilation(mask: np.ndarray, structure: np.ndarray | None = None, iterations: int = 1) -> np.ndarray:
+            cur = mask.astype(bool)
+            r = (structure.shape[0] // 2) if structure is not None else 1
+            for _ in range(max(1, iterations)):
+                p = np.pad(cur, r, mode="constant", constant_values=False)
+                out = np.zeros_like(cur, dtype=bool)
+                h, w = cur.shape
+                for dy in range(2 * r + 1):
+                    for dx in range(2 * r + 1):
+                        out |= p[dy : dy + h, dx : dx + w]
+                cur = out
+            return cur
+
+        @staticmethod
+        def binary_erosion(mask: np.ndarray, structure: np.ndarray | None = None, iterations: int = 1) -> np.ndarray:
+            cur = mask.astype(bool)
+            r = (structure.shape[0] // 2) if structure is not None else 1
+            for _ in range(max(1, iterations)):
+                p = np.pad(cur, r, mode="constant", constant_values=False)
+                out = np.ones_like(cur, dtype=bool)
+                h, w = cur.shape
+                for dy in range(2 * r + 1):
+                    for dx in range(2 * r + 1):
+                        out &= p[dy : dy + h, dx : dx + w]
+                cur = out
+            return cur
+
+        @classmethod
+        def binary_closing(cls, mask: np.ndarray, structure: np.ndarray | None = None, iterations: int = 1) -> np.ndarray:
+            dil = cls.binary_dilation(mask, structure=structure, iterations=iterations)
+            return cls.binary_erosion(dil, structure=structure, iterations=iterations)
+
+        @classmethod
+        def binary_opening(cls, mask: np.ndarray, structure: np.ndarray | None = None, iterations: int = 1) -> np.ndarray:
+            ero = cls.binary_erosion(mask, structure=structure, iterations=iterations)
+            return cls.binary_dilation(ero, structure=structure, iterations=iterations)
+
+        @staticmethod
+        def binary_fill_holes(mask: np.ndarray) -> np.ndarray:
+            h, w = mask.shape
+            bg = ~mask.astype(bool)
+            visited = np.zeros((h, w), dtype=bool)
+            q: deque[tuple[int, int]] = deque()
+            for x in range(w):
+                if bg[0, x]:
+                    visited[0, x] = True
+                    q.append((0, x))
+                if bg[h - 1, x] and not visited[h - 1, x]:
+                    visited[h - 1, x] = True
+                    q.append((h - 1, x))
+            for y in range(h):
+                if bg[y, 0] and not visited[y, 0]:
+                    visited[y, 0] = True
+                    q.append((y, 0))
+                if bg[y, w - 1] and not visited[y, w - 1]:
+                    visited[y, w - 1] = True
+                    q.append((y, w - 1))
+            while q:
+                cy, cx = q.popleft()
+                for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    ny, nx = cy + dy, cx + dx
+                    if 0 <= ny < h and 0 <= nx < w and bg[ny, nx] and not visited[ny, nx]:
+                        visited[ny, nx] = True
+                        q.append((ny, nx))
+            return ~visited
+
+        @staticmethod
+        def label(mask: np.ndarray) -> tuple[np.ndarray, int]:
+            h, w = mask.shape
+            m = mask.astype(bool)
+            labels = np.zeros((h, w), dtype=np.int32)
+            cur_id = 0
+            for y in range(h):
+                for x in range(w):
+                    if m[y, x] and labels[y, x] == 0:
+                        cur_id += 1
+                        labels[y, x] = cur_id
+                        q = deque([(y, x)])
+                        while q:
+                            cy, cx = q.popleft()
+                            for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                                ny, nx = cy + dy, cx + dx
+                                if 0 <= ny < h and 0 <= nx < w and m[ny, nx] and labels[ny, nx] == 0:
+                                    labels[ny, nx] = cur_id
+                                    q.append((ny, nx))
+            return labels, cur_id
+
+        @staticmethod
+        def gaussian_filter(arr: np.ndarray, sigma: float = 1.0) -> np.ndarray:
+            pil = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+            blurred = pil.filter(ImageFilter.GaussianBlur(radius=sigma))
+            return np.asarray(blurred, dtype=np.float32)
+
+    ndimage = _NumpyNdimageFallback()  # type: ignore[assignment]
 
 from app.ml.features import analyze_colour_and_pattern
 from app.schemas.models import (
