@@ -1,9 +1,9 @@
 package com.lookbook.app.ui.navigation
 
-// Auth-first flow: ONBOARDING → LOGIN ⇄ BUILD_WARDROBE (sign-up + profile) → WARDROBE (Home).
-// WARDROBE is the home shelf, isolated per account email.
+// Immediate Capsule Studio flow: launches directly into WARDROBE (Home).
+// Signed-out users explore Capsule Preview Mode and can enter LOGIN / BUILD_WARDROBE,
+// while signed-in users open PROFILE from the top app bar.
 object Routes {
-    const val ONBOARDING = "onboarding"
     const val WARDROBE = "wardrobe"
     const val COLLECTIONS = "collections"
     const val DISCOVER = "discover"
@@ -12,6 +12,17 @@ object Routes {
     const val LOGIN = "login"
     const val BUILD_WARDROBE = "build_wardrobe"
     const val COMPLETE_PROFILE = "complete_profile"
+    const val PROFILE = "profile"
 
     fun outfitDetail(outfitId: String) = "$OUTFIT_DETAIL/$outfitId"
 }
+
+fun resolveStartDestination(isSignedIn: Boolean, isProfileComplete: Boolean): String =
+    when {
+        !isSignedIn -> Routes.WARDROBE
+        isProfileComplete -> Routes.WARDROBE
+        else -> Routes.COMPLETE_PROFILE
+    }
+
+fun resolveProfileIconRoute(isSignedIn: Boolean): String =
+    if (isSignedIn) Routes.PROFILE else Routes.LOGIN

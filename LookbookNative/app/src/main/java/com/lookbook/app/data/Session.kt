@@ -1,6 +1,8 @@
 package com.lookbook.app.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -8,7 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.tasks.await
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.security.MessageDigest
+import kotlin.math.min
 
 // ─── Accounts + per-user storage ─────────────────────────────────────────────
 // Local-first: accounts and profiles persist in SharedPreferences keyed by
@@ -30,12 +35,16 @@ object AuthSession {
 
     private var appContext: Context? = null
     private val mem = mutableMapOf<String, String>() // preview / no-context fallback
+    private val facePhotoMem = mutableMapOf<String, Bitmap>() // JVM test / memory cache
 
     private val _currentEmail = MutableStateFlow<String?>(null)
     val currentEmail: StateFlow<String?> = _currentEmail.asStateFlow()
 
     private val _currentProfile = MutableStateFlow<UserProfile?>(null)
     val currentProfile: StateFlow<UserProfile?> = _currentProfile.asStateFlow()
+
+    private val _currentFacePhoto = MutableStateFlow<Bitmap?>(null)
+    val currentFacePhoto: StateFlow<Bitmap?> = _currentFacePhoto.asStateFlow()
 
     fun init(ctx: Context) {
         appContext = ctx.applicationContext
@@ -85,6 +94,87 @@ object AuthSession {
         return d.joinToString("") { "%02x".format(it) }
     }
 
+    private fun avatarFile(ctx: Context, email: String): File {
+        val dir = File(ctx.filesDir, "avatars")
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "${sha256(normalizeEmail(email))}.jpg")
+    }
+
+    private fun resizeAvatar256(bitmap: Bitmap): Bitmap {
+        val w = bitmap.width.coerceAtLeast(1)
+        val h = bitmap.height.coerceAtLeast(1)
+        val side = min(w, h)
+        val x = ((w - side) / 2).coerceAtLeast(0)
+        val y = ((h - side) / 2).coerceAtLeast(0)
+        val cropped = if (w == h) bitmap else Bitmap.createBitmap(bitmap, x, y, side, side)
+        val scaled = if (cropped.width == 256 && cropped.height == 256) {
+            cropped
+        } else {
+            Bitmap.createScaledBitmap(cropped, 256, 256, true)
+        }
+        if (cropped !== bitmap && cropped !== scaled && !cropped.isRecycled) {
+            cropped.recycle()
+        }
+        return scaled
+    }
+
+    fun saveFacePhoto(email: String, bitmap: Bitmap) {
+        val key = normalizeEmail(email)
+        if (key.isBlank()) return
+        val ctx = appContext
+        val storedBitmap = if (ctx != null) {
+            val resized = resizeAvatar256(bitmap)
+            try {
+                val file = avatarFile(ctx, key)
+                FileOutputStream(file).use { out ->
+                    resized.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                }
+            } catch (_: Exception) {
+                // Keep in-memory copy if disk write fails.
+            }
+            resized
+        } else {
+            // In JVM unit tests without Android Context, avoid calling unmocked Bitmap statics.
+            bitmap
+        }
+        facePhotoMem[key] = storedBitmap
+        if (_currentEmail.value == key) {
+            _currentFacePhoto.value = storedBitmap
+        }
+    }
+
+    fun loadFacePhoto(email: String): Bitmap? {
+        val key = normalizeEmail(email)
+        if (key.isBlank()) return null
+        facePhotoMem[key]?.let { return it }
+        val ctx = appContext ?: return null
+        val file = File(File(ctx.filesDir, "avatars"), "${sha256(key)}.jpg")
+        if (!file.exists()) return null
+        return try {
+            BitmapFactory.decodeFile(file.absolutePath)?.also { decoded ->
+                facePhotoMem[key] = decoded
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    internal fun resetMemoryForTests() {
+        mem.clear()
+        facePhotoMem.clear()
+        _currentEmail.value = null
+        _currentProfile.value = null
+        _currentFacePhoto.value = null
+        WardrobeStore.switchUser(null)
+    }
+
+    internal fun simulateProcessRestartForTests() {
+        _currentEmail.value = null
+        _currentProfile.value = null
+        _currentFacePhoto.value = null
+        WardrobeStore.switchUser(null)
+    }
+
     // ── public API ──
     /**
      * Step 1 of email sign-up: registers email + password and leaves profile
@@ -120,6 +210,7 @@ object AuthSession {
         write(KEY_LAST, key)
         _currentEmail.value = key
         _currentProfile.value = starter
+        _currentFacePhoto.value = loadFacePhoto(key)
         WardrobeStore.switchUser(key)
         return null
     }
@@ -130,10 +221,14 @@ object AuthSession {
      */
     fun updateProfile(profile: UserProfile): String? {
         val key = normalizeEmail(profile.email)
-        if (profile.name.trim().length < 2) return "Enter your name."
-        if (profile.heightCm !in 100..250) return "Height must be 100–250 cm."
-        if (profile.weightKg !in 25f..300f) return "Weight must be 25–300 kg."
-        if (profile.faceColorHex.isBlank()) return "Scan your face for face colour first."
+        val validationError = validateProfile(
+            name = profile.name,
+            heightCm = profile.heightCm,
+            weightKg = profile.weightKg,
+            faceHex = profile.faceColorHex,
+            requireFaceHex = true
+        )
+        if (validationError != null) return validationError
 
         val existingObj = loadProfile(key)?.second ?: JSONObject()
         val o = existingObj
@@ -150,6 +245,7 @@ object AuthSession {
         val updated = profile.copy(name = profile.name.trim(), email = key)
         _currentEmail.value = key
         _currentProfile.value = updated
+        _currentFacePhoto.value = loadFacePhoto(key)
         WardrobeStore.switchUser(key)
         return null
     }
@@ -187,6 +283,7 @@ object AuthSession {
         write(KEY_LAST, key)
         _currentEmail.value = key
         _currentProfile.value = profile.copy(email = key)
+        _currentFacePhoto.value = loadFacePhoto(key)
         WardrobeStore.switchUser(key)
         return null
     }
@@ -203,6 +300,7 @@ object AuthSession {
         write(KEY_LAST, key)
         _currentEmail.value = key
         _currentProfile.value = profile
+        _currentFacePhoto.value = loadFacePhoto(key)
         WardrobeStore.switchUser(key)
         return null
     }
@@ -251,6 +349,7 @@ object AuthSession {
         write(KEY_LAST, key)
         _currentEmail.value = key
         _currentProfile.value = profile
+        _currentFacePhoto.value = loadFacePhoto(key)
         WardrobeStore.switchUser(key)
         return null
     }
@@ -268,16 +367,19 @@ object AuthSession {
         write(KEY_LAST, null)
         _currentEmail.value = null
         _currentProfile.value = null
+        _currentFacePhoto.value = null
         WardrobeStore.switchUser(null)
     }
 
     /** Re-login from the last session (call after init in MainActivity). */
     fun restoreLast(): Boolean {
         val last = read(KEY_LAST) ?: return false
-        val (profile, _) = loadProfile(last) ?: return false
-        _currentEmail.value = normalizeEmail(last)
+        val normalized = normalizeEmail(last)
+        val (profile, _) = loadProfile(normalized) ?: return false
+        _currentEmail.value = normalized
         _currentProfile.value = profile
-        WardrobeStore.switchUser(_currentEmail.value)
+        _currentFacePhoto.value = loadFacePhoto(normalized)
+        WardrobeStore.switchUser(normalized)
         return true
     }
 
@@ -310,6 +412,7 @@ object AuthSession {
                     write(KEY_LAST, key)
                     _currentEmail.value = key
                     _currentProfile.value = profile
+                    _currentFacePhoto.value = loadFacePhoto(key)
                     WardrobeStore.switchUser(key)
                 }
                 return null
@@ -349,8 +452,10 @@ object AuthSession {
         return signUpCredentials(key, password)
     }
 
-    suspend fun syncCurrentProfileToBackend() {
-        val profile = _currentProfile.value ?: return
-        BackendRepository.syncUser(profile)
+    suspend fun syncCurrentProfileToBackend(
+        syncer: suspend (UserProfile) -> UserProfile? = BackendRepository::syncUser
+    ): UserProfile? {
+        val profile = _currentProfile.value ?: return null
+        return syncer(profile)
     }
 }

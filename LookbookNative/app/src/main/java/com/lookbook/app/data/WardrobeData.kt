@@ -61,7 +61,22 @@ object WardrobeStore {
     }
 
     fun add(item: ClothingItem) {
-        _items.update { it + item }
+        _items.update { current ->
+            val updated = current + item
+            userShelves[currentKey] = updated
+            updated
+        }
+    }
+
+    fun addAll(items: List<ClothingItem>) {
+        if (items.isEmpty()) return
+        _items.update { current ->
+            val existingIds = current.map { it.id }.toHashSet()
+            val newUnique = items.filter { it.id !in existingIds }.distinctBy { it.id }
+            val updated = current + newUnique
+            userShelves[currentKey] = updated
+            updated
+        }
     }
 
     fun replaceAllForCurrentUser(items: List<ClothingItem>) {
@@ -72,10 +87,12 @@ object WardrobeStore {
     fun count(): Int = _items.value.size
 }
 
-/** Memory cache for camera-captured bitmaps (TakePicturePreview has no Uri). */
+/** Memory cache for camera-captured & isolated cutout bitmaps. */
 object ImageCache {
-    private const val MAX = 24
+    private const val MAX = 48
     private val map = LinkedHashMap<String, Bitmap>(MAX, 0.75f, true)
+
+    @Synchronized
     fun put(id: String, bmp: Bitmap) {
         map[id] = bmp
         while (map.size > MAX) {
@@ -83,6 +100,8 @@ object ImageCache {
             map.remove(eldest)
         }
     }
+
+    @Synchronized
     fun get(id: String): Bitmap? = map[id]
 }
 
@@ -91,5 +110,11 @@ object PendingUpload {
     var imageUri: String? = null
     var bitmap: Bitmap? = null // camera capture (no content Uri)
     var tags: AutoTags? = null
-    fun clear() { imageUri = null; bitmap = null; tags = null }
+    var isolatedDrafts: List<IsolatedGarmentDraft> = emptyList()
+    fun clear() {
+        imageUri = null
+        bitmap = null
+        tags = null
+        isolatedDrafts = emptyList()
+    }
 }

@@ -1,8 +1,11 @@
 package com.lookbook.app.ui.screens
 
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -19,188 +24,488 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.lookbook.app.R
+import com.lookbook.app.ai.FlatLayBitmapProcessor
+import com.lookbook.app.ai.ImageTagger
 import com.lookbook.app.data.BackendRepository
+import com.lookbook.app.data.BatchSaveOutcome
 import com.lookbook.app.data.Category
 import com.lookbook.app.data.ClothingItem
 import com.lookbook.app.data.ColourFamily
 import com.lookbook.app.data.Formality
 import com.lookbook.app.data.ImageCache
+import com.lookbook.app.data.ImageDecoder
+import com.lookbook.app.data.IsolatedGarmentDraft
 import com.lookbook.app.data.Pattern
 import com.lookbook.app.data.PendingUpload
 import com.lookbook.app.data.Vibe
 import com.lookbook.app.data.WardrobeStore
 import com.lookbook.app.ui.theme.LookbookTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-// PAGE 3: AI Item-Tagging Review — Objective 1 review step.
-// Shows the auto-tags from ImageTagger, lets the user correct every
-// attribute, then stores the structured item in WardrobeStore.
+// PAGE 3: AI Item-Tagging & Multi-Item Isolation Review — Objective 1 review step.
+// Shows background-removed transparent cutouts from backend isolation (or local fallback),
+// lets the user toggle inclusion and confirm/edit attributes, then batch-saves to wardrobe.
 @Composable
 fun CollectionsScreen(onApprove: () -> Unit = {}, onCancel: () -> Unit = {}) {
+    val pendingDrafts = PendingUpload.isolatedDrafts
     val pendingUri = PendingUpload.imageUri
     val pendingBitmap = PendingUpload.bitmap
     val auto = PendingUpload.tags
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
-    if ((pendingUri == null && pendingBitmap == null) || auto == null) {
+    val hasLegacyUpload = (pendingUri != null || pendingBitmap != null) && auto != null
+    if (pendingDrafts.isEmpty() && !hasLegacyUpload) {
         // No upload in progress — demo fallback (original static review).
         LegacyReview(onApprove = onApprove, onCancel = onCancel)
         return
     }
 
-    var name by remember { mutableStateOf("") }
-    var category by remember(auto) { mutableStateOf(auto.category) }
-    var colour by remember(auto) { mutableStateOf(auto.colour) }
-    var pattern by remember(auto) { mutableStateOf(if (auto.pattern == Pattern.UNKNOWN) Pattern.SOLID else auto.pattern) }
-    var formality by remember { mutableStateOf(Formality.CASUAL) }
-    var vibe by remember { mutableStateOf(Vibe.MINIMALIST) }
-    val context = LocalContext.current
-    val previewBitmap = remember(pendingUri, pendingBitmap) {
-        pendingBitmap ?: try {
-            context.contentResolver.openInputStream(android.net.Uri.parse(pendingUri))?.use {
-                BitmapFactory.decodeStream(it)
-            }
-        } catch (e: Exception) { null }
-    }
-
-    val canSave = name.isNotBlank() && category != Category.UNKNOWN && colour != ColourFamily.UNKNOWN
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Text("Review AI Tags", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text(auto.explanation, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-        Spacer(Modifier.height(16.dp))
-
-        Box(
-            modifier = Modifier.fillMaxWidth().height(300.dp)
-                .clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            if (previewBitmap != null) {
-                Image(
-                    bitmap = previewBitmap.asImageBitmap(),
-                    contentDescription = "Uploaded garment",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+    var drafts by remember(pendingDrafts, pendingUri, pendingBitmap, auto) {
+        mutableStateOf(
+            if (pendingDrafts.isNotEmpty()) {
+                pendingDrafts
+            } else if (auto != null) {
+                listOf(
+                    IsolatedGarmentDraft(
+                        tempId = "legacy-1",
+                        suggestedName = "",
+                        category = auto.category,
+                        colour = auto.colour,
+                        pattern = if (auto.pattern == Pattern.UNKNOWN) Pattern.SOLID else auto.pattern,
+                        formality = Formality.CASUAL,
+                        vibes = setOf(Vibe.MINIMALIST),
+                        confidence = auto.categoryConfidence,
+                        isolatedBitmap = pendingBitmap,
+                        included = true
+                    )
                 )
             } else {
-                Image(
-                    painter = painterResource(R.drawable.sage_green_blazer),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+                emptyList()
+            }
+        )
+    }
+
+    // If a legacy single-item upload arrived without an extracted cutout, decode/extract asynchronously.
+    LaunchedEffect(pendingUri, pendingBitmap, pendingDrafts.size) {
+        if (pendingDrafts.isEmpty() && drafts.size == 1 && drafts.first().isolatedBitmap == null) {
+            val baseBmp = pendingBitmap ?: pendingUri?.let {
+                ImageDecoder.decodeNormalizedBitmap(context, Uri.parse(it), maxDim = 512)
+            }
+            if (baseBmp != null) {
+                val cutout = withContext(Dispatchers.Default) {
+                    FlatLayBitmapProcessor.extractCutout(baseBmp, maxDim = 512)
+                }
+                drafts = drafts.mapIndexed { idx, d -> if (idx == 0) d.copy(isolatedBitmap = cutout) else d }
             }
         }
-        Spacer(Modifier.height(16.dp))
+    }
 
-        OutlinedTextField(
-            value = name, onValueChange = { name = it },
-            label = { Text("Item name (e.g. Sage Linen Blazer)") },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
-            shape = RoundedCornerShape(12.dp)
-        )
-        Spacer(Modifier.height(12.dp))
+    var saving by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
-        AttributePicker(
-            title = "Category — AI: ${auto.category.label} (${(auto.categoryConfidence * 100).toInt()}%)",
-            options = Category.entries.map { it.label },
-            selected = category.label,
-            onSelect = { label -> category = Category.entries.first { it.label == label } }
+    val includedDrafts = drafts.filter { it.included }
+    val canSave = includedDrafts.isNotEmpty() && includedDrafts.all {
+        it.suggestedName.isNotBlank() &&
+            it.category != Category.UNKNOWN &&
+            it.colour != ColourFamily.UNKNOWN
+    }
+
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.4f || isSystemInDarkTheme()
+    val studioCanvas = if (isDark) Color(0xFF252522) else Color(0xFFF2F1EE)
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp)
+    ) {
+        Text(
+            text = if (drafts.size > 1) "Review Isolated Garments" else "Review AI Tags",
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold
         )
-        AttributePicker(
-            title = "Colour — AI: ${auto.colour.label} (${(auto.colourConfidence * 100).toInt()}%)",
-            options = ColourFamily.entries.map { it.label },
-            selected = colour.label,
-            onSelect = { label -> colour = ColourFamily.entries.first { it.label == label } }
-        )
-        AttributePicker(
-            title = "Pattern — AI: ${auto.pattern.label} (${(auto.patternConfidence * 100).toInt()}%)",
-            options = Pattern.entries.map { it.label },
-            selected = pattern.label,
-            onSelect = { label -> pattern = Pattern.entries.first { it.label == label } }
-        )
-        AttributePicker(
-            title = "Formality",
-            options = Formality.entries.map { it.label },
-            selected = formality.label,
-            onSelect = { label -> formality = Formality.entries.first { it.label == label } }
-        )
-        AttributePicker(
-            title = "Vibe",
-            options = Vibe.entries.map { it.label },
-            selected = vibe.label,
-            onSelect = { label -> vibe = Vibe.entries.first { it.label == label } }
+        Text(
+            text = if (drafts.size > 1) {
+                "Detected ${drafts.size} items with background removed. Confirm categories and save to your wardrobe."
+            } else {
+                auto?.explanation ?: "Background removed and classified — confirm tags below."
+            },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp
         )
         Spacer(Modifier.height(16.dp))
 
-        Row {
-            Button(
-                onClick = {
-                    val id = System.currentTimeMillis().toString()
-                    pendingBitmap?.let { ImageCache.put(id, it) }
-                    val newItem = ClothingItem(
-                        id = id,
-                        name = name.trim(),
-                        category = category,
-                        colour = colour,
-                        pattern = pattern,
-                        formality = formality,
-                        vibes = setOf(vibe),
-                        imageUri = pendingUri
+        if (errorMessage != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ErrorOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer
                     )
-                    WardrobeStore.add(newItem)
-                    scope.launch {
-                        val remote = BackendRepository.uploadAndCreateItem(newItem, pendingBitmap)
-                        if (remote != null) {
-                            BackendRepository.fetchWardrobe()?.let {
-                                WardrobeStore.replaceAllForCurrentUser(it)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = errorMessage!!,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+
+        drafts.forEachIndexed { index, draft ->
+            fun updateDraft(transform: (IsolatedGarmentDraft) -> IsolatedGarmentDraft) {
+                drafts = drafts.mapIndexed { i, item -> if (i == index) transform(item) else item }
+                errorMessage = null
+            }
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp)
+                    .testTag("isolated_draft_card_${draft.tempId}"),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                border = BorderStroke(
+                    width = if (draft.included) 1.5.dp else 1.dp,
+                    color = if (draft.included) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                    }
+                )
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (drafts.size > 1) "Item ${index + 1} • ${draft.category.label}" else draft.category.label,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            ) {
+                                Text(
+                                    text = "${(draft.confidence * 100).toInt()}%",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        if (drafts.size > 1) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Include", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Checkbox(
+                                    checked = draft.included,
+                                    onCheckedChange = { checked ->
+                                        if (!saving) updateDraft { it.copy(included = checked) }
+                                    },
+                                    enabled = !saving,
+                                    modifier = Modifier.testTag("draft_include_${draft.tempId}")
+                                )
                             }
                         }
                     }
-                    PendingUpload.clear()
-                    onApprove()
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(210.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(studioCanvas),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val isolatedBmp = draft.isolatedBitmap
+                        val resolvedUrl = remember(draft.isolatedImageUrl) {
+                            BackendRepository.resolveMediaUrl(draft.isolatedImageUrl)
+                        }
+                        when {
+                            isolatedBmp != null -> {
+                                Image(
+                                    bitmap = isolatedBmp.asImageBitmap(),
+                                    contentDescription = draft.suggestedName.ifBlank { draft.category.label },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(12.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                            resolvedUrl != null -> {
+                                AsyncImage(
+                                    model = resolvedUrl,
+                                    contentDescription = draft.suggestedName.ifBlank { draft.category.label },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(12.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                            pendingBitmap != null -> {
+                                Image(
+                                    bitmap = pendingBitmap.asImageBitmap(),
+                                    contentDescription = "Uploaded garment",
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(12.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                            else -> {
+                                Icon(
+                                    imageVector = Icons.Filled.Checkroom,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(48.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    if (draft.included) {
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = draft.suggestedName,
+                            onValueChange = { updated -> updateDraft { it.copy(suggestedName = updated) } },
+                            label = { Text("Item name (e.g. Tailored Blazer)") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("draft_name_${draft.tempId}"),
+                            singleLine = true,
+                            enabled = !saving,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        Spacer(Modifier.height(10.dp))
+
+                        AttributePicker(
+                            title = "Category",
+                            options = Category.entries.map { it.label },
+                            selected = draft.category.label,
+                            onSelect = { label ->
+                                if (!saving) {
+                                    val cat = Category.entries.first { it.label == label }
+                                    updateDraft { it.copy(category = cat) }
+                                }
+                            }
+                        )
+                        AttributePicker(
+                            title = "Colour",
+                            options = ColourFamily.entries.map { it.label },
+                            selected = draft.colour.label,
+                            onSelect = { label ->
+                                if (!saving) {
+                                    val col = ColourFamily.entries.first { it.label == label }
+                                    updateDraft { it.copy(colour = col) }
+                                }
+                            }
+                        )
+                        AttributePicker(
+                            title = "Pattern",
+                            options = Pattern.entries.map { it.label },
+                            selected = draft.pattern.label,
+                            onSelect = { label ->
+                                if (!saving) {
+                                    val pat = Pattern.entries.first { it.label == label }
+                                    updateDraft { it.copy(pattern = pat) }
+                                }
+                            }
+                        )
+                        AttributePicker(
+                            title = "Formality",
+                            options = Formality.entries.map { it.label },
+                            selected = draft.formality.label,
+                            onSelect = { label ->
+                                if (!saving) {
+                                    val form = Formality.entries.first { it.label == label }
+                                    updateDraft { it.copy(formality = form) }
+                                }
+                            }
+                        )
+                        AttributePicker(
+                            title = "Vibe",
+                            options = Vibe.entries.map { it.label },
+                            selected = draft.vibes.firstOrNull()?.label ?: Vibe.MINIMALIST.label,
+                            onSelect = { label ->
+                                if (!saving) {
+                                    val v = Vibe.entries.first { it.label == label }
+                                    updateDraft { it.copy(vibes = setOf(v)) }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = {
+                    saving = true
+                    errorMessage = null
+                    scope.launch {
+                        when (val outcome = BackendRepository.saveBatchItemsOutcome(includedDrafts)) {
+                            is BatchSaveOutcome.Rejected -> {
+                                saving = false
+                                errorMessage = outcome.message
+                            }
+                            is BatchSaveOutcome.Success -> {
+                                val savedItems = outcome.items
+                                savedItems.forEachIndexed { idx, remoteItem ->
+                                    val bmp = includedDrafts.getOrNull(idx)?.isolatedBitmap ?: pendingBitmap
+                                    if (bmp != null) {
+                                        ImageCache.put(remoteItem.id, bmp)
+                                    }
+                                }
+                                val refreshed = BackendRepository.fetchWardrobe()
+                                val savedIds = savedItems.map { it.id }.toSet()
+                                if (refreshed != null && refreshed.any { it.id in savedIds }) {
+                                    WardrobeStore.replaceAllForCurrentUser(refreshed)
+                                } else {
+                                    WardrobeStore.addAll(savedItems)
+                                }
+                                saving = false
+                                PendingUpload.clear()
+                                onApprove()
+                            }
+                            is BatchSaveOutcome.NetworkUnavailable -> {
+                                // Enforce local wearable gate if raw image was not already isolated/verified.
+                                val checkBmp = pendingBitmap
+                                if (pendingDrafts.isEmpty() && checkBmp != null) {
+                                    val localTags = withContext(Dispatchers.Default) {
+                                        ImageTagger.analyzeWithAssets(context, checkBmp)
+                                    }
+                                    if (!localTags.isWearable) {
+                                        saving = false
+                                        errorMessage = localTags.rejectionReason
+                                            ?: "Not a wearable garment — please choose a clothing, outerwear, dress, or footwear photo."
+                                        return@launch
+                                    }
+                                }
+                                val now = System.currentTimeMillis()
+                                val localItems = includedDrafts.mapIndexed { idx, draft ->
+                                    val localId = "$now-$idx"
+                                    val bmp = draft.isolatedBitmap ?: pendingBitmap
+                                    if (bmp != null) {
+                                        ImageCache.put(localId, bmp)
+                                    }
+                                    ClothingItem(
+                                        id = localId,
+                                        name = draft.suggestedName.trim(),
+                                        category = draft.category,
+                                        colour = draft.colour,
+                                        pattern = if (draft.pattern == Pattern.UNKNOWN) Pattern.SOLID else draft.pattern,
+                                        formality = draft.formality,
+                                        vibes = draft.vibes.ifEmpty { setOf(Vibe.MINIMALIST) },
+                                        imageUri = draft.isolatedImageUrl ?: pendingUri
+                                    )
+                                }
+                                WardrobeStore.addAll(localItems)
+                                saving = false
+                                PendingUpload.clear()
+                                onApprove()
+                            }
+                        }
+                    }
                 },
-                enabled = canSave,
-                modifier = Modifier.weight(1f),
+                enabled = canSave && !saving,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("collections_save_button"),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-            ) { Text("Save to Wardrobe") }
+            ) {
+                if (saving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Saving...")
+                } else {
+                    Text(
+                        if (includedDrafts.size > 1) "Save ${includedDrafts.size} Items"
+                        else "Save to Wardrobe"
+                    )
+                }
+            }
             Spacer(Modifier.padding(6.dp))
-            OutlinedButton(onClick = { PendingUpload.clear(); onCancel() }) { Text("Discard") }
+            OutlinedButton(
+                onClick = { PendingUpload.clear(); onCancel() },
+                enabled = !saving
+            ) { Text("Discard") }
         }
         if (!canSave) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "Name the item and confirm category + colour to save.",
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = if (includedDrafts.isEmpty()) {
+                    "Include at least one item to save."
+                } else {
+                    "Name each included item and confirm category + colour to save."
+                },
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -213,8 +518,10 @@ private fun AttributePicker(
     selected: String,
     onSelect: (String) -> Unit
 ) {
-    Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
     Spacer(Modifier.height(6.dp))
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(options) { opt ->
@@ -232,8 +539,10 @@ private fun AttributePicker(
 private fun LegacyReview(onApprove: () -> Unit, onCancel: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text("Refine Details & Collections", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Digitize a photo from Wardrobe (+) to review its AI tags here.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "Digitize a photo from Wardrobe (+) to review its AI tags here.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(16.dp))
         Box(
             modifier = Modifier.fillMaxWidth().height(300.dp)

@@ -1,7 +1,6 @@
 package com.lookbook.app.ui.screens
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -51,15 +50,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lookbook.app.ai.ImageTagger
+import com.lookbook.app.data.AuthSession
+import com.lookbook.app.data.ImageDecoder
+import com.lookbook.app.data.PROFILE_STYLE_OPTIONS
 import com.lookbook.app.data.UserProfile
+import com.lookbook.app.data.validateProfile
 import com.lookbook.app.ui.theme.LookbookTheme
-
-private val styleOptions = listOf(
-    "Minimalist & Neutral",
-    "Smart Casual",
-    "Streetwear",
-    "Cozy"
-)
 
 // PAGE: Complete Profile — shown after Google sign-in or email sign-up.
 // Collects full name, height, weight, style preference, and face colour scan.
@@ -73,7 +69,7 @@ fun CompleteProfileScreen(
     var name by remember(initialName) { mutableStateOf(initialName) }
     var height by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf("") }
-    var selectedStyle by remember { mutableStateOf(styleOptions.first()) }
+    var selectedStyle by remember { mutableStateOf(PROFILE_STYLE_OPTIONS.first()) }
     var faceLabel by remember { mutableStateOf("") }
     var faceHex by remember { mutableStateOf("") }
     var faceBmp by remember { mutableStateOf<Bitmap?>(null) }
@@ -85,8 +81,9 @@ fun CompleteProfileScreen(
 
     fun applyFace(bmp: Bitmap?) {
         if (bmp == null) return
-        val (label, hex) = ImageTagger.estimateFaceColour(bmp)
-        faceBmp = bmp
+        val normalized = ImageDecoder.normalizeBitmap(bmp, maxDim = 512)
+        val (label, hex) = ImageTagger.estimateFaceColour(normalized)
+        faceBmp = normalized
         faceLabel = label
         faceHex = hex
         error = null
@@ -94,12 +91,13 @@ fun CompleteProfileScreen(
 
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        try {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                applyFace(BitmapFactory.decodeStream(stream))
+        scope.launch {
+            val decoded = ImageDecoder.decodeNormalizedBitmap(context, uri, maxDim = 512)
+            if (decoded != null) {
+                applyFace(decoded)
+            } else {
+                error = "Could not read that photo."
             }
-        } catch (e: Exception) {
-            error = "Could not read that photo."
         }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
@@ -171,7 +169,7 @@ fun CompleteProfileScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                styleOptions.forEach { option ->
+                PROFILE_STYLE_OPTIONS.forEach { option ->
                     FilterChip(
                         selected = selectedStyle == option,
                         onClick = { selectedStyle = option },
@@ -261,13 +259,13 @@ fun CompleteProfileScreen(
             onClick = {
                 val h = height.toIntOrNull()
                 val w = weight.toFloatOrNull()
-                val validationError = when {
-                    name.trim().length < 2 -> "Enter your full name."
-                    h == null || h !in 100..250 -> "Height must be 100–250 cm."
-                    w == null || w !in 25f..300f -> "Weight must be 25–300 kg."
-                    faceHex.isBlank() -> "Scan your face or upload a photo for face colour."
-                    else -> null
-                }
+                val validationError = validateProfile(
+                    name = name,
+                    heightCm = h,
+                    weightKg = w,
+                    faceHex = faceHex,
+                    requireFaceHex = true
+                )
                 if (validationError != null) {
                     error = validationError
                     return@Button
@@ -285,7 +283,12 @@ fun CompleteProfileScreen(
                         style = selectedStyle
                     )
                     scope.launch {
-                        error = onSaveProfile(profile)
+                        val photo = faceBmp
+                        if (photo != null && email.isNotBlank()) {
+                            AuthSession.saveFacePhoto(email, photo)
+                        }
+                        val saveErr = onSaveProfile(profile)
+                        error = saveErr
                         saving = false
                     }
                 }

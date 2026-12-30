@@ -1,5 +1,6 @@
 package com.lookbook.app.data
 
+import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
 import com.lookbook.app.R
 
@@ -10,7 +11,7 @@ import com.lookbook.app.R
 
 enum class Category(val label: String) {
     TOPS("Tops"), BOTTOMS("Bottoms"), OUTERWEAR("Outerwear"),
-    DRESSES("Dresses"), SHOES("Shoes"), UNKNOWN("Unknown")
+    DRESSES("Dresses"), SHOES("Shoes"), ACCESSORIES("Accessories"), UNKNOWN("Unknown")
 }
 
 enum class ColourFamily(val label: String, val isNeutral: Boolean = false) {
@@ -61,7 +62,9 @@ data class AutoTags(
     val colourConfidence: Float,
     val pattern: Pattern,
     val patternConfidence: Float, // 0..1 — on-device texture analysis
-    val explanation: String
+    val explanation: String,
+    val isWearable: Boolean = true,
+    val rejectionReason: String? = null
 )
 
 // ─── Objective 2: explainable recommendation ────────────────────────────────
@@ -85,3 +88,59 @@ data class ScoredOutfit(
 ) {
     val matchPercent: Int get() = score.total.coerceIn(0, 100)
 }
+
+// ─── Objective 3: tailoring preferences & multi-item isolated drafts ────────
+
+enum class WeatherCondition(val label: String) {
+    WARM("Warm"),
+    MILD("Mild"),
+    COOL("Cool"),
+    COLD("Cold"),
+    RAINY("Rainy")
+}
+
+enum class PalettePreference(val label: String) {
+    ANY("Any"),
+    NEUTRALS("Neutrals"),
+    EARTH_TONES("Earth Tones"),
+    MONOCHROME("Monochrome"),
+    BOLD_ACCENT("Bold Accent")
+}
+
+enum class LayeringPreference(val label: String) {
+    LIGHT("Light"),
+    BALANCED("Balanced"),
+    LAYERED("Layered")
+}
+
+data class TailoringPreferences(
+    val weather: WeatherCondition = WeatherCondition.MILD,
+    val preferredPalette: PalettePreference = PalettePreference.ANY,
+    val layering: LayeringPreference = LayeringPreference.BALANCED,
+    val includeAccessories: Boolean = true,
+    val styleNotes: String = ""
+)
+
+data class GarmentBbox(
+    val x1: Float,
+    val y1: Float,
+    val x2: Float,
+    val y2: Float
+)
+
+data class IsolatedGarmentDraft(
+    val tempId: String,
+    val suggestedName: String,
+    val category: Category,
+    val colour: ColourFamily,
+    val pattern: Pattern = Pattern.SOLID,
+    val formality: Formality = Formality.CASUAL,
+    val vibes: Set<Vibe> = setOf(Vibe.MINIMALIST),
+    val confidence: Float = 0.8f,
+    val bbox: GarmentBbox? = null,
+    val isolatedImageUrl: String? = null,
+    val imagekitFileId: String? = null,
+    val localFileId: String? = null,
+    val isolatedBitmap: Bitmap? = null,
+    val included: Boolean = true
+)

@@ -1,21 +1,28 @@
 import json
 import logging
+import re
 
 import httpx
 
 from app.core.clients import ServiceClients
 from app.core.config import Settings
 from app.schemas.models import (
+    LayeringPreference,
     Occasion,
+    PalettePreference,
     ScoreBreakdownSchema,
     ScoredOutfitResponse,
     Vibe,
     WardrobeItemResponse,
+    WeatherCondition,
 )
 
 logger = logging.getLogger("lookbook.ai_recommender")
 
 NEUTRALS = {"WHITE", "BLACK", "BEIGE", "GREY", "NAVY"}
+EARTH_TONES = {"BROWN", "BEIGE", "GREEN"}
+MONOCHROME_COLORS = {"BLACK", "WHITE", "GREY"}
+BOLD_ACCENTS = {"RED", "YELLOW", "PINK", "BLUE", "GREEN"}
 
 HARMONY_PAIRS = {
     frozenset({"GREEN", "BEIGE"}), frozenset({"GREEN", "WHITE"}), frozenset({"GREEN", "BROWN"}),
@@ -29,6 +36,174 @@ HARMONY_PAIRS = {
 
 FORMALITY_LEVEL = {"CASUAL": 1, "SMART_CASUAL": 3, "FORMAL": 5}
 OCCASION_TARGET = {"WORK": 4, "CASUAL": 2, "WEEKEND": 2, "FORMAL": 5, "EVENING": 4}
+BREATHABLE_KEYWORDS = {"linen", "cotton", "tee", "t-shirt", "polo", "sleeveless", "shorts", "sandal", "summer"}
+
+
+def _pick_best_accessory(
+    base_items: list[dict],
+    accessories: list[dict],
+    occasion: Occasion,
+    vibe: Vibe | None,
+) -> dict | None:
+    if not accessories:
+        return None
+    base_colours = {i.get("colour") for i in base_items if i.get("colour") != "UNKNOWN"}
+    avg_formality = sum(FORMALITY_LEVEL.get(i.get("formality", "CASUAL"), 1) for i in base_items) / max(len(base_items), 1)
+    target_formality = 0.5 * avg_formality + 0.5 * OCCASION_TARGET[occasion.value]
+
+    best_acc = None
+    best_score = -1e9
+    for acc in accessories:
+        col = acc.get("colour", "UNKNOWN")
+        sc = 0.0
+        if col in base_colours:
+            sc += 4.0
+        elif col in NEUTRALS or col in {"BROWN", "GREY"}:
+            sc += 3.0
+        elif any(frozenset({col, c}) in HARMONY_PAIRS for c in base_colours):
+            sc += 2.5
+        acc_f = FORMALITY_LEVEL.get(acc.get("formality", "CASUAL"), 1)
+        sc -= abs(acc_f - target_formality)
+        if vibe is not None and vibe.value in (acc.get("vibes") or []):
+            sc += 1.5
+        if sc > best_score:
+            best_score = sc
+            best_acc = acc
+    return best_acc
+
+
+def _apply_tailoring(
+    items: list[dict],
+    score: ScoreBreakdownSchema,
+    why: list[str],
+    has_outer: bool,
+    has_accessory: bool,
+    weather: WeatherCondition | None,
+    preferred_palette: PalettePreference | None,
+    layering: LayeringPreference | None,
+    style_notes: str,
+) -> tuple[ScoreBreakdownSchema, list[str], float]:
+    eff_weather = weather or WeatherCondition.MILD
+    eff_palette = preferred_palette or PalettePreference.ANY
+    eff_layering = layering or LayeringPreference.BALANCED
+    notes_clean = (style_notes or "").strip().lower()
+
+    has_non_default = (
+        eff_weather != WeatherCondition.MILD
+        or eff_palette != PalettePreference.ANY
+        or eff_layering != LayeringPreference.BALANCED
+        or bool(notes_clean)
+    )
+    if not has_non_default:
+        return score, why, float(score.total)
+
+    delta = 0.0
+    formality_nudge = 0
+    vibe_nudge = 0
+    colours = {i.get("colour") for i in items if i.get("colour") not in {None, "UNKNOWN"}}
+    item_text = " ".join(
+        f"{i.get('name', '')} {i.get('category', '')} {i.get('colour', '')} {i.get('pattern', '')} {' '.join(i.get('vibes') or [])}"
+        for i in items
+    ).lower()
+
+    # Weather tailoring
+    if eff_weather in {WeatherCondition.COLD, WeatherCondition.RAINY}:
+        if has_outer:
+            delta += 6.0
+            formality_nudge += 1
+            why.append(f"Outerwear layer suits {eff_weather.value.lower()} weather.")
+        else:
+            delta -= 6.0
+            formality_nudge -= 1
+    elif eff_weather == WeatherCondition.COOL:
+        if has_outer:
+            delta += 3.5
+            why.append("Light outer layer fits cool weather.")
+        else:
+            delta -= 2.0
+    elif eff_weather == WeatherCondition.WARM:
+        if has_outer:
+            delta -= 6.0
+            vibe_nudge -= 1
+        else:
+            delta += 3.0
+            if any(kw in item_text for kw in BREATHABLE_KEYWORDS):
+                delta += 1.5
+            why.append("Unlayered breathable silhouette suited for warm weather.")
+
+    # Palette tailoring
+    if eff_palette == PalettePreference.NEUTRALS:
+        if colours and colours.issubset(NEUTRALS):
+            delta += 5.0
+            vibe_nudge += 2
+            why.append("Aligned with preferred Neutrals palette.")
+        else:
+            delta -= 2.5
+    elif eff_palette == PalettePreference.EARTH_TONES:
+        earth_hits = sum(1 for i in items if i.get("colour") in EARTH_TONES)
+        if earth_hits > 0:
+            delta += 4.0 + min(2.0, earth_hits)
+            vibe_nudge += 2
+            why.append("Earth-tone colours match your palette preference.")
+        else:
+            delta -= 2.5
+    elif eff_palette == PalettePreference.MONOCHROME:
+        if len(colours) <= 1 or colours.issubset(MONOCHROME_COLORS):
+            delta += 5.0
+            vibe_nudge += 2
+            why.append("Monochrome tone alignment.")
+        else:
+            delta -= 2.5
+    elif eff_palette == PalettePreference.BOLD_ACCENT:
+        if colours & BOLD_ACCENTS:
+            delta += 5.0
+            vibe_nudge += 2
+            why.append("Includes a bold accent colour piece.")
+        else:
+            delta -= 2.0
+
+    # Layering tailoring
+    if eff_layering == LayeringPreference.LIGHT:
+        if has_outer:
+            delta -= 5.0
+        else:
+            delta += 3.0
+            why.append("Clean single-layer profile matches light layering.")
+    elif eff_layering == LayeringPreference.LAYERED:
+        if has_outer:
+            delta += 5.0
+            vibe_nudge += 1
+            why.append("Multi-layer styling matches layered preference.")
+        else:
+            delta -= 4.0
+        if has_accessory:
+            delta += 2.0
+
+    # Free-text style notes keyword matching
+    if notes_clean:
+        tokens = [t for t in re.findall(r"[a-z]{3,}", notes_clean) if t not in {"with", "and", "for", "the", "outfit", "style"}]
+        matched_tokens: list[str] = []
+        for tok in dict.fromkeys(tokens):
+            if tok in item_text:
+                matched_tokens.append(tok)
+            elif tok in {"warm", "cozy"} and (has_outer or "sweater" in item_text or "knit" in item_text):
+                matched_tokens.append(tok)
+            elif tok in {"breathable", "light", "summer"} and not has_outer:
+                matched_tokens.append(tok)
+            elif tok in {"formal", "tailored", "office"} and any(i.get("formality") in {"SMART_CASUAL", "FORMAL"} for i in items):
+                matched_tokens.append(tok)
+        if matched_tokens:
+            delta += min(9.0, len(matched_tokens) * 3.5)
+            vibe_nudge += 1
+            why.append(f"Matches style notes ({', '.join(matched_tokens[:3])}).")
+
+    adjusted = ScoreBreakdownSchema(
+        completeness=score.completeness,
+        colour=score.colour,
+        formality=max(4, min(25, score.formality + formality_nudge)),
+        vibe=max(0, min(15, score.vibe + vibe_nudge)),
+    )
+    return adjusted, why, float(adjusted.total) + delta
 
 
 def _score_outfit(
@@ -96,6 +271,11 @@ def fallback_recommend(
     occasion: Occasion,
     vibe: Vibe | None = None,
     max_results: int = 5,
+    weather: WeatherCondition | None = None,
+    preferred_palette: PalettePreference | None = None,
+    layering: LayeringPreference | None = None,
+    include_accessories: bool = True,
+    style_notes: str = "",
 ) -> list[ScoredOutfitResponse]:
     """Deterministic rule-based recommendation matching Android OutfitRecommender."""
     tops = [i for i in wardrobe if i.get("category") == "TOPS"]
@@ -103,17 +283,20 @@ def fallback_recommend(
     dresses = [i for i in wardrobe if i.get("category") == "DRESSES"]
     outers = [i for i in wardrobe if i.get("category") == "OUTERWEAR"]
     shoes = [i for i in wardrobe if i.get("category") == "SHOES"]
+    accessories = [i for i in wardrobe if i.get("category") == "ACCESSORIES"] if include_accessories else []
 
     outer_opts = [None, *outers]
     shoe_opts = [None, *shoes]
-    candidates: list[ScoredOutfitResponse] = []
+    candidates: list[tuple[float, ScoredOutfitResponse]] = []
 
     if tops and bottoms:
         for top in tops:
             for bottom in bottoms:
                 for outer in outer_opts:
                     for shoe in shoe_opts:
-                        items = [x for x in (top, bottom, outer, shoe) if x is not None]
+                        base_items = [x for x in (top, bottom, outer, shoe) if x is not None]
+                        acc = _pick_best_accessory(base_items, accessories, occasion, vibe)
+                        items = [*base_items, acc] if acc is not None else base_items
                         score, why = _score_outfit(
                             items,
                             occasion,
@@ -121,6 +304,19 @@ def fallback_recommend(
                             has_outer=outer is not None,
                             has_shoe=shoe is not None,
                             base_reason=f"Complete base: {top['name']} + {bottom['name']}.",
+                        )
+                        if acc is not None:
+                            why.append(f"Finished with {acc['name']}.")
+                        score, why, rank_score = _apply_tailoring(
+                            items=items,
+                            score=score,
+                            why=why,
+                            has_outer=outer is not None,
+                            has_accessory=acc is not None,
+                            weather=weather,
+                            preferred_palette=preferred_palette,
+                            layering=layering,
+                            style_notes=style_notes,
                         )
                         title = f"{top['name']} + {bottom['name']}"
                         if outer:
@@ -132,22 +328,29 @@ def fallback_recommend(
                             f"{outer['id'] if outer else 'base'}-"
                             f"{shoe['id'] if shoe else 'noshoe'}"
                         )
+                        if acc is not None:
+                            outfit_id += f"-{acc['id']}"
                         candidates.append(
-                            ScoredOutfitResponse(
-                                id=outfit_id,
-                                title=title,
-                                items=[WardrobeItemResponse(**x) for x in items],
-                                occasion=occasion,
-                                score=score,
-                                why_it_works=why,
-                                match_percent=min(100, max(0, score.total)),
+                            (
+                                rank_score,
+                                ScoredOutfitResponse(
+                                    id=outfit_id,
+                                    title=title,
+                                    items=[WardrobeItemResponse(**x) for x in items],
+                                    occasion=occasion,
+                                    score=score,
+                                    why_it_works=why,
+                                    match_percent=min(100, max(0, score.total)),
+                                ),
                             )
                         )
 
     for dress in dresses:
         for outer in outer_opts:
             for shoe in shoe_opts:
-                items = [x for x in (dress, outer, shoe) if x is not None]
+                base_items = [x for x in (dress, outer, shoe) if x is not None]
+                acc = _pick_best_accessory(base_items, accessories, occasion, vibe)
+                items = [*base_items, acc] if acc is not None else base_items
                 score, why = _score_outfit(
                     items,
                     occasion,
@@ -155,6 +358,19 @@ def fallback_recommend(
                     has_outer=outer is not None,
                     has_shoe=shoe is not None,
                     base_reason=f"One-piece base: {dress['name']} — complete silhouette alone.",
+                )
+                if acc is not None:
+                    why.append(f"Finished with {acc['name']}.")
+                score, why, rank_score = _apply_tailoring(
+                    items=items,
+                    score=score,
+                    why=why,
+                    has_outer=outer is not None,
+                    has_accessory=acc is not None,
+                    weather=weather,
+                    preferred_palette=preferred_palette,
+                    layering=layering,
+                    style_notes=style_notes,
                 )
                 title = dress["name"]
                 if outer:
@@ -166,20 +382,25 @@ def fallback_recommend(
                     f"{outer['id'] if outer else 'base'}-"
                     f"{shoe['id'] if shoe else 'noshoe'}"
                 )
+                if acc is not None:
+                    outfit_id += f"-{acc['id']}"
                 candidates.append(
-                    ScoredOutfitResponse(
-                        id=outfit_id,
-                        title=title,
-                        items=[WardrobeItemResponse(**x) for x in items],
-                        occasion=occasion,
-                        score=score,
-                        why_it_works=why,
-                        match_percent=min(100, max(0, score.total)),
+                    (
+                        rank_score,
+                        ScoredOutfitResponse(
+                            id=outfit_id,
+                            title=title,
+                            items=[WardrobeItemResponse(**x) for x in items],
+                            occasion=occasion,
+                            score=score,
+                            why_it_works=why,
+                            match_percent=min(100, max(0, score.total)),
+                        ),
                     )
                 )
 
-    candidates.sort(key=lambda o: o.score.total, reverse=True)
-    return candidates[:max_results]
+    candidates.sort(key=lambda pair: (pair[0], pair[1].score.total), reverse=True)
+    return [pair[1] for pair in candidates[:max_results]]
 
 
 def _build_prompt(
@@ -189,6 +410,11 @@ def _build_prompt(
     occasion: Occasion,
     vibe: Vibe | None,
     max_results: int,
+    weather: WeatherCondition | None = None,
+    preferred_palette: PalettePreference | None = None,
+    layering: LayeringPreference | None = None,
+    include_accessories: bool = True,
+    style_notes: str = "",
 ) -> str:
     compact_items = [
         {
@@ -211,6 +437,11 @@ def _build_prompt(
         },
         "occasion": occasion.value,
         "vibe": vibe.value if vibe else None,
+        "weather": (weather or WeatherCondition.MILD).value,
+        "preferred_palette": (preferred_palette or PalettePreference.ANY).value,
+        "layering": (layering or LayeringPreference.BALANCED).value,
+        "include_accessories": include_accessories,
+        "style_notes": (style_notes or "").strip(),
         "max_results": max_results,
         "recent_worn_item_ids": [h.get("item_ids", []) for h in worn_history[:5]],
         "wardrobe": compact_items,
@@ -218,7 +449,9 @@ def _build_prompt(
     return (
         "You are an AI fashion stylist. Build up to max_results outfits from the user's wardrobe.\n"
         "Each outfit must use ONLY valid item IDs from `wardrobe`, and must have either a TOPS+BOTTOMS pair "
-        "or a DRESSES item, plus optional OUTERWEAR and SHOES. Avoid repeating outfits in recent_worn_item_ids.\n"
+        "or a DRESSES item, plus optional OUTERWEAR, SHOES, and (when include_accessories is true) ACCESSORIES.\n"
+        "Tailor selections to `weather`, `preferred_palette`, `layering`, and `style_notes`, and avoid repeating "
+        "outfits in recent_worn_item_ids.\n"
         "Return strict JSON: {\"outfits\": [{\"title\": str, \"item_ids\": [str], "
         "\"score\": {\"completeness\": int(0..40), \"colour\": int(0..20), "
         "\"formality\": int(0..25), \"vibe\": int(0..15)}, \"why_it_works\": [str]}]}.\n"
@@ -277,9 +510,8 @@ def _parse_ai_outfits(
     occasion: Occasion,
     max_results: int,
 ) -> list[ScoredOutfitResponse]:
-    cleaned = raw_json.strip()
-    if cleaned.startswith("```"):
-        cleaned = cleaned.strip("`").lstrip("json").strip()
+    cleaned = re.sub(r"^```(?:json)?\s*", "", raw_json.strip(), flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*```$", "", cleaned).strip()
     data = json.loads(cleaned)
     parsed: list[ScoredOutfitResponse] = []
 
@@ -323,8 +555,13 @@ def recommend_outfits(
     max_results: int,
     clients: ServiceClients,
     settings: Settings,
+    weather: WeatherCondition | None = None,
+    preferred_palette: PalettePreference | None = None,
+    layering: LayeringPreference | None = None,
+    include_accessories: bool = True,
+    style_notes: str = "",
 ) -> tuple[str, list[ScoredOutfitResponse]]:
-    """Recommend outfits via OpenAI/Anthropic, falling back to deterministic rules."""
+    """Recommend outfits via OpenAI/Anthropic/Gemini, falling back to deterministic rules."""
     if not wardrobe:
         return "rule_fallback", []
 
@@ -337,7 +574,19 @@ def recommend_outfits(
 
     if ai_available:
         try:
-            prompt = _build_prompt(user, wardrobe, worn_history, occasion, vibe, max_results)
+            prompt = _build_prompt(
+                user=user,
+                wardrobe=wardrobe,
+                worn_history=worn_history,
+                occasion=occasion,
+                vibe=vibe,
+                max_results=max_results,
+                weather=weather,
+                preferred_palette=preferred_palette,
+                layering=layering,
+                include_accessories=include_accessories,
+                style_notes=style_notes,
+            )
             if provider == "openai":
                 raw = _call_openai(clients, settings, prompt)
             elif provider == "anthropic":
@@ -351,4 +600,14 @@ def recommend_outfits(
         except Exception as exc:
             logger.warning("AI recommendation failed (%s), using fallback: %s", provider, exc)
 
-    return "rule_fallback", fallback_recommend(wardrobe, occasion, vibe, max_results)
+    return "rule_fallback", fallback_recommend(
+        wardrobe=wardrobe,
+        occasion=occasion,
+        vibe=vibe,
+        max_results=max_results,
+        weather=weather,
+        preferred_palette=preferred_palette,
+        layering=layering,
+        include_accessories=include_accessories,
+        style_notes=style_notes,
+    )

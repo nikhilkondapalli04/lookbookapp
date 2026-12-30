@@ -1,7 +1,9 @@
 package com.lookbook.app.data
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.google.firebase.auth.FirebaseAuth
+import com.google.gson.JsonParser
 import com.google.gson.annotations.SerializedName
 import com.lookbook.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +13,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
+import retrofit2.HttpException
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
@@ -19,7 +22,9 @@ import retrofit2.http.Header
 import retrofit2.http.Multipart
 import retrofit2.http.POST
 import retrofit2.http.Part
+import retrofit2.http.Query
 import java.io.ByteArrayOutputStream
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 // ─── DTOs matching LookbookBackend FastAPI schemas ──────────────────────────
@@ -81,7 +86,52 @@ data class WardrobeItemDto(
 data class RecommendationRequestDto(
     val occasion: String,
     val vibe: String? = null,
-    @SerializedName("max_results") val maxResults: Int = 5
+    @SerializedName("max_results") val maxResults: Int = 5,
+    val weather: String? = null,
+    @SerializedName("preferred_palette") val preferredPalette: String? = null,
+    val layering: String? = null,
+    @SerializedName("include_accessories") val includeAccessories: Boolean = true,
+    @SerializedName("style_notes") val styleNotes: String = ""
+)
+
+data class BboxDto(
+    val x1: Float,
+    val y1: Float,
+    val x2: Float,
+    val y2: Float
+)
+
+data class IsolatedItemDto(
+    @SerializedName("temp_id") val tempId: String,
+    @SerializedName("suggested_name") val suggestedName: String,
+    val category: String,
+    val colour: String,
+    val pattern: String,
+    val formality: String = "CASUAL",
+    val vibes: List<String> = emptyList(),
+    val confidence: Float = 0.8f,
+    val bbox: BboxDto? = null,
+    @SerializedName("isolated_image_url") val isolatedImageUrl: String? = null,
+    @SerializedName("imagekit_file_id") val imagekitFileId: String? = null,
+    @SerializedName("local_file_id") val localFileId: String? = null,
+    @SerializedName("isolated_png_base64") val isolatedPngBase64: String? = null,
+    @SerializedName("has_alpha") val hasAlpha: Boolean = true
+)
+
+data class PhotoIsolationResponseDto(
+    @SerializedName("is_wearable") val isWearable: Boolean,
+    @SerializedName("is_multi_item") val isMultiItem: Boolean = false,
+    val reason: String,
+    val items: List<IsolatedItemDto> = emptyList()
+)
+
+data class WardrobeByCategoryResponseDto(
+    @SerializedName("total_count") val totalCount: Int,
+    val categories: Map<String, List<WardrobeItemDto>> = emptyMap()
+)
+
+data class WardrobeBatchCreateDto(
+    val items: List<WardrobeItemCreateDto>
 )
 
 data class ScoreBreakdownDto(
@@ -112,6 +162,56 @@ data class WornLogCreateDto(
     val occasion: String
 )
 
+data class GarmentAnalysisDto(
+    @SerializedName("is_wearable") val isWearable: Boolean,
+    val reason: String,
+    val category: String,
+    val colour: String,
+    val pattern: String,
+    val confidence: Float
+)
+
+data class GarmentAnalysisResult(
+    val isWearable: Boolean,
+    val reason: String,
+    val tags: AutoTags
+)
+
+sealed class GarmentAnalysisOutcome {
+    data class Result(val analysis: GarmentAnalysisResult) : GarmentAnalysisOutcome()
+    data class Error(val message: String, val isHttpRejection: Boolean = false) : GarmentAnalysisOutcome()
+}
+
+sealed class UploadCreateOutcome {
+    data class Success(val item: ClothingItem) : UploadCreateOutcome()
+    data class Rejected(val message: String) : UploadCreateOutcome()
+    data class NetworkUnavailable(val message: String) : UploadCreateOutcome()
+}
+
+data class HttpFailureClassification(
+    val isRejection: Boolean,
+    val message: String
+)
+
+data class PhotoIsolationResult(
+    val isWearable: Boolean,
+    val isMultiItem: Boolean,
+    val reason: String,
+    val drafts: List<IsolatedGarmentDraft>
+)
+
+sealed class PhotoIsolationOutcome {
+    data class Success(val result: PhotoIsolationResult) : PhotoIsolationOutcome()
+    data class Rejected(val message: String) : PhotoIsolationOutcome()
+    data class NetworkUnavailable(val message: String) : PhotoIsolationOutcome()
+}
+
+sealed class BatchSaveOutcome {
+    data class Success(val items: List<ClothingItem>) : BatchSaveOutcome()
+    data class Rejected(val message: String) : BatchSaveOutcome()
+    data class NetworkUnavailable(val message: String) : BatchSaveOutcome()
+}
+
 // ─── Retrofit API ───────────────────────────────────────────────────────────
 
 interface LookbookApi {
@@ -131,11 +231,22 @@ interface LookbookApi {
         @Header("Authorization") bearer: String
     ): List<WardrobeItemDto>
 
+    @GET("wardrobe/by-category")
+    suspend fun listWardrobeByCategory(
+        @Header("Authorization") bearer: String
+    ): WardrobeByCategoryResponseDto
+
     @POST("wardrobe")
     suspend fun createWardrobeItem(
         @Header("Authorization") bearer: String,
         @Body body: WardrobeItemCreateDto
     ): WardrobeItemDto
+
+    @POST("wardrobe/batch")
+    suspend fun createWardrobeBatch(
+        @Header("Authorization") bearer: String,
+        @Body body: WardrobeBatchCreateDto
+    ): List<WardrobeItemDto>
 
     @Multipart
     @POST("media/upload")
@@ -143,6 +254,15 @@ interface LookbookApi {
         @Header("Authorization") bearer: String,
         @Part file: MultipartBody.Part
     ): MediaUploadDto
+
+    @Multipart
+    @POST("media/isolate-and-classify")
+    suspend fun isolateAndClassify(
+        @Header("Authorization") bearer: String,
+        @Part file: MultipartBody.Part,
+        @Query("auto_save") autoSave: Boolean = false,
+        @Query("persist_cdn") persistCdn: Boolean = false
+    ): PhotoIsolationResponseDto
 
     @POST("recommendations")
     suspend fun recommend(
@@ -155,6 +275,13 @@ interface LookbookApi {
         @Header("Authorization") bearer: String,
         @Body body: WornLogCreateDto
     )
+
+    @Multipart
+    @POST("media/analyze-garment")
+    suspend fun analyzeGarment(
+        @Header("Authorization") bearer: String,
+        @Part file: MultipartBody.Part
+    ): GarmentAnalysisDto
 }
 
 // ─── Repository (graceful offline fallback) ─────────────────────────────────
@@ -222,43 +349,311 @@ object BackendRepository {
         }
     }
 
+    /**
+     * Pure-JVM helper extracting FastAPI's `{"detail": ...}` error message from an HTTP error body.
+     */
+    fun parseFastApiDetail(errorBody: String?): String? {
+        if (errorBody.isNullOrBlank()) return null
+        return try {
+            val root = JsonParser.parseString(errorBody)
+            if (!root.isJsonObject) return null
+            val detailElem = root.asJsonObject.get("detail") ?: return null
+            when {
+                detailElem.isJsonPrimitive -> detailElem.asString.trim().ifBlank { null }
+                detailElem.isJsonArray -> {
+                    val messages = detailElem.asJsonArray.mapNotNull { item ->
+                        if (item.isJsonObject) {
+                            item.asJsonObject.get("msg")?.takeIf { it.isJsonPrimitive }?.asString
+                        } else if (item.isJsonPrimitive) {
+                            item.asString
+                        } else {
+                            null
+                        }
+                    }.filter { it.isNotBlank() }
+                    messages.joinToString("; ").ifBlank { null }
+                }
+                else -> null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Classifies an HTTP failure status code + body.
+     * ONLY HTTP 400 and 422 are treated as garment/input rejections; 503, 502, timeouts,
+     * and infrastructure/auth errors map to unavailability so local fallback can operate safely.
+     */
+    fun classifyHttpFailure(code: Int, errorBody: String?): HttpFailureClassification {
+        val parsedDetail = parseFastApiDetail(errorBody)
+        return when (code) {
+            400, 422 -> HttpFailureClassification(
+                isRejection = true,
+                message = parsedDetail ?: "Image was rejected by the server (HTTP $code)."
+            )
+            else -> HttpFailureClassification(
+                isRejection = false,
+                message = parsedDetail ?: "Backend service unavailable (HTTP $code)."
+            )
+        }
+    }
+
+    fun resolveMediaUrl(rawUrl: String?): String? {
+        val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (trimmed.startsWith("http://") ||
+            trimmed.startsWith("https://") ||
+            trimmed.startsWith("content://") ||
+            trimmed.startsWith("file://")
+        ) {
+            return trimmed
+        }
+        val base = BuildConfig.BACKEND_BASE_URL.trimEnd('/')
+        return if (trimmed.startsWith("/")) "$base$trimmed" else "$base/$trimmed"
+    }
+
+    private fun decodeBase64Png(rawBase64: String?): Bitmap? {
+        val cleaned = rawBase64?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val payload = cleaned.substringAfter("base64,", cleaned)
+        return try {
+            val bytes = Base64.getDecoder().decode(payload)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun compressNormalizedJpeg(bitmap: Bitmap): ByteArray {
+        val safeBmp = ImageDecoder.normalizeBitmap(bitmap, maxDim = 1024)
+        val baos = ByteArrayOutputStream()
+        safeBmp.compress(Bitmap.CompressFormat.JPEG, 85, baos)
+        if (safeBmp !== bitmap && !safeBmp.isRecycled) {
+            safeBmp.recycle()
+        }
+        return baos.toByteArray()
+    }
+
+    private fun compressPng(bitmap: Bitmap): ByteArray {
+        val safeBmp = ImageDecoder.normalizeBitmap(bitmap, maxDim = 1024)
+        val baos = ByteArrayOutputStream()
+        safeBmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+        if (safeBmp !== bitmap && !safeBmp.isRecycled) {
+            safeBmp.recycle()
+        }
+        return baos.toByteArray()
+    }
+
+    suspend fun isolateAndClassifyOutcome(bitmap: Bitmap): PhotoIsolationOutcome =
+        withContext(Dispatchers.IO) {
+            val bearer = bearerToken()
+                ?: return@withContext PhotoIsolationOutcome.NetworkUnavailable("Offline or local session.")
+            try {
+                val jpegBytes = compressNormalizedJpeg(bitmap)
+                val reqBody = jpegBytes.toRequestBody("image/jpeg".toMediaType())
+                val part = MultipartBody.Part.createFormData(
+                    "file",
+                    "isolate_${System.currentTimeMillis()}.jpg",
+                    reqBody
+                )
+                val dto = api.isolateAndClassify(
+                    bearer = bearer,
+                    file = part,
+                    autoSave = false,
+                    persistCdn = false
+                )
+                if (!dto.isWearable || dto.items.isEmpty()) {
+                    return@withContext PhotoIsolationOutcome.Rejected(
+                        dto.reason.ifBlank { "No wearable garments detected in this photo." }
+                    )
+                }
+                val drafts = withContext(Dispatchers.Default) {
+                    dto.items.mapIndexed { idx, item ->
+                        val cat = enumValueOr(item.category, Category.UNKNOWN)
+                        val col = enumValueOr(item.colour, ColourFamily.UNKNOWN)
+                        val pat = enumValueOr(item.pattern, Pattern.SOLID)
+                        val form = enumValueOr(item.formality, Formality.CASUAL)
+                        val vibeSet = item.vibes.mapNotNull { raw ->
+                            runCatching { Vibe.valueOf(raw) }.getOrNull()
+                        }.toSet().ifEmpty { setOf(Vibe.MINIMALIST) }
+                        val decodedBmp = decodeBase64Png(item.isolatedPngBase64)
+                        IsolatedGarmentDraft(
+                            tempId = item.tempId.ifBlank { "iso-${idx + 1}" },
+                            suggestedName = item.suggestedName.ifBlank {
+                                "${col.label} ${cat.label}".trim()
+                            },
+                            category = cat,
+                            colour = col,
+                            pattern = pat,
+                            formality = form,
+                            vibes = vibeSet,
+                            confidence = item.confidence.coerceIn(0f, 1f),
+                            bbox = item.bbox?.let { GarmentBbox(it.x1, it.y1, it.x2, it.y2) },
+                            isolatedImageUrl = resolveMediaUrl(item.isolatedImageUrl),
+                            imagekitFileId = item.imagekitFileId,
+                            localFileId = item.localFileId,
+                            isolatedBitmap = decodedBmp,
+                            included = cat != Category.UNKNOWN
+                        )
+                    }
+                }
+                PhotoIsolationOutcome.Success(
+                    PhotoIsolationResult(
+                        isWearable = dto.isWearable,
+                        isMultiItem = dto.isMultiItem || drafts.size > 1,
+                        reason = dto.reason,
+                        drafts = drafts
+                    )
+                )
+            } catch (e: HttpException) {
+                val errorBody = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
+                val classified = classifyHttpFailure(e.code(), errorBody)
+                if (classified.isRejection) {
+                    PhotoIsolationOutcome.Rejected(classified.message)
+                } else {
+                    PhotoIsolationOutcome.NetworkUnavailable(classified.message)
+                }
+            } catch (e: Exception) {
+                PhotoIsolationOutcome.NetworkUnavailable(e.message ?: "Network unavailable.")
+            }
+        }
+
+    suspend fun saveBatchItemsOutcome(drafts: List<IsolatedGarmentDraft>): BatchSaveOutcome =
+        withContext(Dispatchers.IO) {
+            val confirmed = drafts.filter { it.included && it.category != Category.UNKNOWN }
+            if (confirmed.isEmpty()) {
+                return@withContext BatchSaveOutcome.Rejected("Select at least one valid garment to save.")
+            }
+            val bearer = bearerToken()
+                ?: return@withContext BatchSaveOutcome.NetworkUnavailable("Offline or local session.")
+            try {
+                val createItems = confirmed.mapIndexed { idx, draft ->
+                    var finalImageUrl = resolveMediaUrl(draft.isolatedImageUrl)
+                    var finalFileId = draft.imagekitFileId
+                    val bmp = draft.isolatedBitmap
+                    if (bmp != null && finalFileId == null) {
+                        val pngBytes = withContext(Dispatchers.Default) { compressPng(bmp) }
+                        val reqBody = pngBytes.toRequestBody("image/png".toMediaType())
+                        val part = MultipartBody.Part.createFormData(
+                            "file",
+                            "isolated_${System.currentTimeMillis()}_$idx.png",
+                            reqBody
+                        )
+                        try {
+                            val uploaded = api.uploadImage(bearer, part)
+                            finalImageUrl = resolveMediaUrl(uploaded.imageUrl) ?: uploaded.imageUrl
+                            finalFileId = uploaded.imagekitFileId
+                        } catch (e: HttpException) {
+                            val errorBody = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
+                            val classified = classifyHttpFailure(e.code(), errorBody)
+                            if (classified.isRejection) {
+                                return@withContext BatchSaveOutcome.Rejected(classified.message)
+                            }
+                            // 503 ImageKit not configured or transient media upload fallback: keep local isolated URL.
+                        } catch (_: Exception) {
+                            // Keep existing isolated URL if available.
+                        }
+                    }
+                    WardrobeItemCreateDto(
+                        name = draft.suggestedName.trim().ifBlank { "${draft.colour.label} ${draft.category.label}" },
+                        brand = "",
+                        size = "",
+                        category = draft.category.name,
+                        colour = draft.colour.name,
+                        pattern = if (draft.pattern == Pattern.UNKNOWN) Pattern.SOLID.name else draft.pattern.name,
+                        formality = draft.formality.name,
+                        vibes = draft.vibes.map { it.name }.ifEmpty { listOf(Vibe.MINIMALIST.name) },
+                        imageUrl = finalImageUrl,
+                        imagekitFileId = finalFileId
+                    )
+                }
+                val savedDtos = api.createWardrobeBatch(bearer, WardrobeBatchCreateDto(createItems))
+                BatchSaveOutcome.Success(savedDtos.map { it.toDomain() })
+            } catch (e: HttpException) {
+                val errorBody = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
+                val classified = classifyHttpFailure(e.code(), errorBody)
+                if (classified.isRejection) {
+                    BatchSaveOutcome.Rejected(classified.message)
+                } else {
+                    BatchSaveOutcome.NetworkUnavailable(classified.message)
+                }
+            } catch (e: Exception) {
+                BatchSaveOutcome.NetworkUnavailable(e.message ?: "Network unavailable.")
+            }
+        }
+
+    suspend fun uploadAndCreateItemOutcome(
+        item: ClothingItem,
+        bitmap: Bitmap?
+    ): UploadCreateOutcome = withContext(Dispatchers.IO) {
+        val bearer = bearerToken()
+            ?: return@withContext UploadCreateOutcome.NetworkUnavailable("Offline or local session.")
+        try {
+            val uploaded = bitmap?.let { bmp ->
+                val jpegBytes = compressNormalizedJpeg(bmp)
+                val reqBody = jpegBytes.toRequestBody("image/jpeg".toMediaType())
+                val part = MultipartBody.Part.createFormData(
+                    "file",
+                    "garment_${System.currentTimeMillis()}.jpg",
+                    reqBody
+                )
+                api.uploadImage(bearer, part)
+            }
+            val dto = api.createWardrobeItem(
+                bearer,
+                WardrobeItemCreateDto(
+                    name = item.name,
+                    brand = item.brand,
+                    size = item.size,
+                    category = item.category.name,
+                    colour = item.colour.name,
+                    pattern = item.pattern.name,
+                    formality = item.formality.name,
+                    vibes = item.vibes.map { it.name },
+                    imageUrl = uploaded?.imageUrl ?: item.imageUri?.takeIf { it.startsWith("http") },
+                    imagekitFileId = uploaded?.imagekitFileId
+                )
+            )
+            UploadCreateOutcome.Success(dto.toDomain())
+        } catch (e: HttpException) {
+            val errorBody = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
+            val classified = classifyHttpFailure(e.code(), errorBody)
+            if (classified.isRejection) {
+                UploadCreateOutcome.Rejected(classified.message)
+            } else {
+                UploadCreateOutcome.NetworkUnavailable(classified.message)
+            }
+        } catch (e: Exception) {
+            UploadCreateOutcome.NetworkUnavailable(e.message ?: "Network unavailable.")
+        }
+    }
+
     suspend fun uploadAndCreateItem(item: ClothingItem, bitmap: Bitmap?): ClothingItem? =
+        when (val outcome = uploadAndCreateItemOutcome(item, bitmap)) {
+            is UploadCreateOutcome.Success -> outcome.item
+            is UploadCreateOutcome.Rejected,
+            is UploadCreateOutcome.NetworkUnavailable -> null
+        }
+
+    suspend fun fetchWardrobeByCategory(): Map<Category, List<ClothingItem>>? =
         withContext(Dispatchers.IO) {
             val bearer = bearerToken() ?: return@withContext null
             try {
-                val uploaded = bitmap?.let { bmp ->
-                    val baos = ByteArrayOutputStream()
-                    bmp.compress(Bitmap.CompressFormat.JPEG, 85, baos)
-                    val reqBody = baos.toByteArray().toRequestBody("image/jpeg".toMediaType())
-                    val part = MultipartBody.Part.createFormData(
-                        "file",
-                        "garment_${System.currentTimeMillis()}.jpg",
-                        reqBody
-                    )
-                    api.uploadImage(bearer, part)
+                val res = api.listWardrobeByCategory(bearer)
+                res.categories.entries.associate { (rawCat, dtos) ->
+                    enumValueOr(rawCat, Category.UNKNOWN) to dtos.map { it.toDomain() }
                 }
-                val dto = api.createWardrobeItem(
-                    bearer,
-                    WardrobeItemCreateDto(
-                        name = item.name,
-                        brand = item.brand,
-                        size = item.size,
-                        category = item.category.name,
-                        colour = item.colour.name,
-                        pattern = item.pattern.name,
-                        formality = item.formality.name,
-                        vibes = item.vibes.map { it.name },
-                        imageUrl = uploaded?.imageUrl ?: item.imageUri?.takeIf { it.startsWith("http") },
-                        imagekitFileId = uploaded?.imagekitFileId
-                    )
-                )
-                dto.toDomain()
             } catch (_: Exception) {
                 null
             }
         }
 
     suspend fun recommend(occasion: Occasion, vibe: Vibe?): List<ScoredOutfit>? =
+        recommend(occasion, vibe, TailoringPreferences())
+
+    suspend fun recommend(
+        occasion: Occasion,
+        vibe: Vibe?,
+        tailoring: TailoringPreferences = TailoringPreferences()
+    ): List<ScoredOutfit>? =
         withContext(Dispatchers.IO) {
             val bearer = bearerToken() ?: return@withContext null
             try {
@@ -267,7 +662,12 @@ object BackendRepository {
                     RecommendationRequestDto(
                         occasion = occasion.name,
                         vibe = vibe?.name,
-                        maxResults = 5
+                        maxResults = 5,
+                        weather = tailoring.weather.name,
+                        preferredPalette = tailoring.preferredPalette.name,
+                        layering = tailoring.layering.name,
+                        includeAccessories = tailoring.includeAccessories,
+                        styleNotes = tailoring.styleNotes.trim().take(240)
                     )
                 )
                 res.outfits.map { o ->
@@ -306,6 +706,65 @@ object BackendRepository {
             false
         }
     }
+
+    suspend fun analyzeGarmentOutcome(bitmap: Bitmap): GarmentAnalysisOutcome =
+        withContext(Dispatchers.IO) {
+            val bearer = bearerToken()
+                ?: return@withContext GarmentAnalysisOutcome.Error(
+                    message = "Offline or local session.",
+                    isHttpRejection = false
+                )
+            try {
+                val jpegBytes = compressNormalizedJpeg(bitmap)
+                val reqBody = jpegBytes.toRequestBody("image/jpeg".toMediaType())
+                val part = MultipartBody.Part.createFormData(
+                    "file",
+                    "scan_${System.currentTimeMillis()}.jpg",
+                    reqBody
+                )
+                val dto = api.analyzeGarment(bearer, part)
+                val cat = enumValueOr(dto.category, Category.UNKNOWN)
+                val col = enumValueOr(dto.colour, ColourFamily.UNKNOWN)
+                val pat = enumValueOr(dto.pattern, Pattern.UNKNOWN)
+                val conf = dto.confidence.coerceIn(0f, 1f)
+                val tags = AutoTags(
+                    category = cat,
+                    categoryConfidence = conf,
+                    colour = col,
+                    colourConfidence = conf,
+                    pattern = pat,
+                    patternConfidence = conf,
+                    explanation = "AI scan: ${cat.label}, ${col.label}, ${pat.label.lowercase()} (${(conf * 100).toInt()}%) — ${dto.reason}",
+                    isWearable = dto.isWearable,
+                    rejectionReason = if (dto.isWearable) null else dto.reason
+                )
+                GarmentAnalysisOutcome.Result(
+                    GarmentAnalysisResult(
+                        isWearable = dto.isWearable,
+                        reason = dto.reason,
+                        tags = tags
+                    )
+                )
+            } catch (e: HttpException) {
+                val errorBody = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
+                val classified = classifyHttpFailure(e.code(), errorBody)
+                GarmentAnalysisOutcome.Error(
+                    message = classified.message,
+                    isHttpRejection = classified.isRejection
+                )
+            } catch (e: Exception) {
+                GarmentAnalysisOutcome.Error(
+                    message = e.message ?: "Network unavailable.",
+                    isHttpRejection = false
+                )
+            }
+        }
+
+    suspend fun analyzeGarment(bitmap: Bitmap): GarmentAnalysisResult? =
+        when (val outcome = analyzeGarmentOutcome(bitmap)) {
+            is GarmentAnalysisOutcome.Result -> outcome.analysis
+            is GarmentAnalysisOutcome.Error -> null
+        }
 }
 
 private fun UserProfileDto.toDomain() = UserProfile(
@@ -328,7 +787,7 @@ private fun WardrobeItemDto.toDomain() = ClothingItem(
     pattern = enumValueOr(pattern, Pattern.SOLID),
     formality = enumValueOr(formality, Formality.CASUAL),
     vibes = vibes.mapNotNull { runCatching { Vibe.valueOf(it) }.getOrNull() }.toSet(),
-    imageUri = imageUrl
+    imageUri = BackendRepository.resolveMediaUrl(imageUrl)
 )
 
 private inline fun <reified T : Enum<T>> enumValueOr(raw: String, fallback: T): T =

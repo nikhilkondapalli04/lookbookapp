@@ -8,7 +8,6 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,7 +33,7 @@ fun AppScaffold(
     onProfileClick: () -> Unit,
     content: @Composable (PaddingValues) -> Unit
 ) {
-    // Bottom bar shows only on the signed-in tabs — never on onboarding/login/signup.
+    // Bottom bar shows only on the primary studio tabs — never on login/signup/profile.
     val showBottomBar = currentRoute in listOf(
         Routes.WARDROBE, Routes.DISCOVER, Routes.COLLECTIONS
     )
@@ -71,16 +70,10 @@ fun AppScaffold(
             if (showBottomBar) {
                 NavigationBar {
                     NavigationBarItem(
-                        selected = currentRoute == Routes.ONBOARDING,
-                        onClick = { onNavigate(Routes.ONBOARDING) },
-                        icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
-                        label = { Text("Home") }
-                    )
-                    NavigationBarItem(
                         selected = currentRoute == Routes.WARDROBE,
                         onClick = { onNavigate(Routes.WARDROBE) },
-                        icon = { Icon(Icons.Filled.Upload, contentDescription = "Wardrobe") },
-                        label = { Text("Gallery") }
+                        icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
+                        label = { Text("Home") }
                     )
                     NavigationBarItem(
                         selected = currentRoute == Routes.DISCOVER,
@@ -91,8 +84,8 @@ fun AppScaffold(
                     NavigationBarItem(
                         selected = currentRoute == Routes.COLLECTIONS,
                         onClick = { onNavigate(Routes.COLLECTIONS) },
-                        icon = { Icon(Icons.Filled.GridView, contentDescription = "Collections") },
-                        label = { Text("Saved") }
+                        icon = { Icon(Icons.Filled.GridView, contentDescription = "Review") },
+                        label = { Text("Review") }
                     )
                 }
             }

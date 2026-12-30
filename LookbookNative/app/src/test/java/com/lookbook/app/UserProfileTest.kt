@@ -5,13 +5,17 @@ import com.lookbook.app.data.Category
 import com.lookbook.app.data.ClothingItem
 import com.lookbook.app.data.ColourFamily
 import com.lookbook.app.data.Formality
+import com.lookbook.app.data.PROFILE_STYLE_OPTIONS
 import com.lookbook.app.data.Pattern
 import com.lookbook.app.data.Vibe
 import com.lookbook.app.data.WardrobeStore
 import com.lookbook.app.data.isEmailValid
 import com.lookbook.app.data.normalizeEmail
+import com.lookbook.app.data.validateProfile
+import com.lookbook.app.data.validateProfileFields
 import com.lookbook.app.data.validateSignup
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -93,5 +97,16 @@ class UserProfileTest {
         WardrobeStore.switchUser("a@test.com")
         assertEquals(1, WardrobeStore.count())
         WardrobeStore.switchUser(null) // back to guest demo
+    }
+
+    @Test
+    fun profileValidationHelpersReuseConsistentRules() {
+        assertNull(validateProfile("Ava Lin", 168, 58f, "#C8917A"))
+        assertTrue(validateProfileFields("A", 168, 58f, "#C8917A").any { it.contains("name", ignoreCase = true) })
+        assertTrue(validateProfileFields("Ava Lin", 99, 58f, "#C8917A").any { it.contains("Height", ignoreCase = true) })
+        assertTrue(validateProfileFields("Ava Lin", 168, 24f, "#C8917A").any { it.contains("Weight", ignoreCase = true) })
+        assertTrue(validateProfileFields("Ava Lin", 168, 58f, "").any { it.contains("face", ignoreCase = true) })
+        assertTrue(validateProfileFields("Ava Lin", 168, 58f, "", requireFaceHex = false).isEmpty())
+        assertTrue(PROFILE_STYLE_OPTIONS.containsAll(listOf("Minimalist & Neutral", "Smart Casual", "Streetwear", "Cozy")))
     }
 }

@@ -5,7 +5,14 @@ from supabase import Client as SupabaseClient
 from app.core.auth import get_clients, get_current_user_record, get_supabase
 from app.core.clients import ServiceClients
 from app.core.config import get_settings
-from app.schemas.models import Occasion, ScoredOutfitResponse, Vibe
+from app.schemas.models import (
+    LayeringPreference,
+    Occasion,
+    PalettePreference,
+    ScoredOutfitResponse,
+    Vibe,
+    WeatherCondition,
+)
 from app.services.ai_recommender import recommend_outfits
 
 router = APIRouter(prefix="/recommendations", tags=["recommendations"])
@@ -15,6 +22,11 @@ class RecommendationRequest(BaseModel):
     occasion: Occasion = Occasion.WORK
     vibe: Vibe | None = None
     max_results: int = Field(default=5, ge=1, le=10)
+    weather: WeatherCondition | None = None
+    preferred_palette: PalettePreference | None = None
+    layering: LayeringPreference | None = None
+    include_accessories: bool = True
+    style_notes: str = Field(default="", max_length=240)
 
 
 class RecommendationResponse(BaseModel):
@@ -54,5 +66,10 @@ def get_recommendations(
         max_results=payload.max_results,
         clients=clients,
         settings=get_settings(),
+        weather=payload.weather,
+        preferred_palette=payload.preferred_palette,
+        layering=payload.layering,
+        include_accessories=payload.include_accessories,
+        style_notes=payload.style_notes,
     )
     return RecommendationResponse(source=source, outfits=outfits)

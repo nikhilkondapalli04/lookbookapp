@@ -13,7 +13,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,20 +23,24 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.lookbook.app.ai.OutfitRecommender
 import com.lookbook.app.data.AuthSession
 import com.lookbook.app.data.BackendRepository
 import com.lookbook.app.data.GoogleAuthClient
+import com.lookbook.app.data.Occasion
+import com.lookbook.app.data.RecommendationSession
 import com.lookbook.app.data.WardrobeStore
-import kotlinx.coroutines.launch
 import com.lookbook.app.ui.components.AppScaffold
 import com.lookbook.app.ui.navigation.Routes
+import com.lookbook.app.ui.navigation.resolveProfileIconRoute
+import com.lookbook.app.ui.navigation.resolveStartDestination
 import com.lookbook.app.ui.screens.BuildWardrobeScreen
 import com.lookbook.app.ui.screens.CollectionsScreen
 import com.lookbook.app.ui.screens.CompleteProfileScreen
 import com.lookbook.app.ui.screens.DiscoverScreen
 import com.lookbook.app.ui.screens.LoginScreen
-import com.lookbook.app.ui.screens.OnboardingScreen
 import com.lookbook.app.ui.screens.OutfitDetailScreen
+import com.lookbook.app.ui.screens.ProfileScreen
 import com.lookbook.app.ui.screens.WardrobeScreen
 import com.lookbook.app.ui.theme.LookbookTheme
 
@@ -62,7 +65,6 @@ fun LookbookApp(startLoggedIn: Boolean = false) {
     val profile by AuthSession.currentProfile.collectAsState()
     val currentEmail by AuthSession.currentEmail.collectAsState()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(currentEmail) {
         if (currentEmail != null) {
@@ -84,7 +86,8 @@ fun LookbookApp(startLoggedIn: Boolean = false) {
                         Routes.COMPLETE_PROFILE
                     }
                     navController.navigate(nextRoute) {
-                        popUpTo(Routes.ONBOARDING) { inclusive = true }
+                        popUpTo(Routes.WARDROBE) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
                 err
@@ -93,14 +96,9 @@ fun LookbookApp(startLoggedIn: Boolean = false) {
         )
 
     fun go(route: String) {
-        // Onboarding is a pre-login screen: once signed in, Home resolves to
-        // the home shelf so onboarding is never seen after login.
-        val target = if (route == Routes.ONBOARDING && AuthSession.currentEmail.value != null) {
-            Routes.WARDROBE
-        } else route
-        navController.navigate(target) {
+        navController.navigate(route) {
             // Keep back-stack clean for bottom tabs
-            popUpTo(Routes.ONBOARDING) { saveState = true }
+            popUpTo(Routes.WARDROBE) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
@@ -113,48 +111,67 @@ fun LookbookApp(startLoggedIn: Boolean = false) {
                 darkTheme = darkTheme,
                 onToggleTheme = { darkTheme = !darkTheme },
                 onNavigate = ::go,
-                onProfileClick = { navController.navigate(Routes.LOGIN) }
+                onProfileClick = {
+                    val target = resolveProfileIconRoute(AuthSession.currentEmail.value != null)
+                    navController.navigate(target) {
+                        launchSingleTop = true
+                    }
+                }
             ) { padding ->
                 NavHost(
                     navController = navController,
-                    startDestination = when {
-                        !startLoggedIn -> Routes.ONBOARDING
-                        AuthSession.isCurrentProfileComplete() -> Routes.WARDROBE
-                        else -> Routes.COMPLETE_PROFILE
-                    },
+                    startDestination = resolveStartDestination(
+                        isSignedIn = startLoggedIn,
+                        isProfileComplete = AuthSession.isCurrentProfileComplete()
+                    ),
                     modifier = Modifier.padding(padding)
                 ) {
-                    composable(Routes.ONBOARDING) {
-                        OnboardingScreen(
-                            onGetStarted = {
-                                if (AuthSession.currentEmail.value != null) {
-                                    navController.navigate(Routes.WARDROBE) {
-                                        popUpTo(Routes.ONBOARDING) { inclusive = true }
-                                    }
-                                } else {
-                                    navController.navigate(Routes.LOGIN)
-                                }
-                            }
-                        )
-                    }
                     composable(Routes.WARDROBE) {
                         WardrobeScreen(
-                            onItemClick = {
-                                // Wardrobe cards open the detail fallback (top-ranked fit).
-                                navController.navigate(Routes.OUTFIT_DETAIL)
+                            onItemClick = { itemId ->
+                                val store = WardrobeStore.items.value
+                                val recs = OutfitRecommender.recommend(store, Occasion.WORK)
+                                val matching = recs.firstOrNull { o -> o.items.any { it.id == itemId } }
+                                if (matching != null) {
+                                    RecommendationSession.lastResults =
+                                        listOf(matching) + RecommendationSession.lastResults.filter { it.id != matching.id }
+                                    navController.navigate(Routes.outfitDetail(matching.id))
+                                } else {
+                                    navController.navigate(Routes.OUTFIT_DETAIL)
+                                }
+                            },
+                            onInspectOutfit = { tryOnOutfit ->
+                                val rescored = OutfitRecommender.rescoreOutfit(
+                                    items = tryOnOutfit.equippedItems,
+                                    occasion = Occasion.WORK,
+                                    idOverride = "home-tryon"
+                                )
+                                RecommendationSession.lastResults =
+                                    listOf(rescored) + RecommendationSession.lastResults.filter { it.id != "home-tryon" }
+                                navController.navigate(Routes.outfitDetail("home-tryon"))
                             },
                             onReviewUpload = {
                                 navController.navigate(Routes.COLLECTIONS)
                             },
-                            requireAuth = true,
+                            requireAuth = false,
                             userName = profile?.name,
                             faceHex = profile?.faceColorHex,
                             onSignInRequired = { navController.navigate(Routes.LOGIN) },
-                            onSignOut = {
-                                AuthSession.signOut()
-                                scope.launch { GoogleAuthClient.signOut(context) }
+                            onCreateAccount = { navController.navigate(Routes.BUILD_WARDROBE) }
+                        )
+                    }
+                    composable(Routes.PROFILE) {
+                        ProfileScreen(
+                            onBack = { navController.popBackStack() },
+                            onGoToLogin = {
                                 navController.navigate(Routes.LOGIN) {
-                                    popUpTo(Routes.WARDROBE) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            },
+                            onSignedOut = {
+                                navController.navigate(Routes.LOGIN) {
+                                    popUpTo(0) { inclusive = true }
+                                    launchSingleTop = true
                                 }
                             }
                         )
@@ -201,7 +218,8 @@ fun LookbookApp(startLoggedIn: Boolean = false) {
                                         Routes.COMPLETE_PROFILE
                                     }
                                     navController.navigate(nextRoute) {
-                                        popUpTo(Routes.ONBOARDING) { inclusive = true }
+                                        popUpTo(Routes.WARDROBE) { inclusive = true }
+                                        launchSingleTop = true
                                     }
                                 }
                                 err
@@ -217,7 +235,8 @@ fun LookbookApp(startLoggedIn: Boolean = false) {
                                 if (err == null) {
                                     AuthSession.syncCurrentProfileToBackend()
                                     navController.navigate(Routes.COMPLETE_PROFILE) {
-                                        popUpTo(Routes.ONBOARDING) { inclusive = true }
+                                        popUpTo(Routes.WARDROBE) { inclusive = true }
+                                        launchSingleTop = true
                                     }
                                 }
                                 err

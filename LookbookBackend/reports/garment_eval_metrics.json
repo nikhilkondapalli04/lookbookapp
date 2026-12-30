@@ -1,0 +1,84 @@
+{
+  "seed": 42,
+  "split": "test",
+  "dataset_counts": {
+    "total": 19114,
+    "train": 13379,
+    "val": 2867,
+    "test": 2868,
+    "hf_fashion": 4714,
+    "fashion_mnist": 5000,
+    "cifar10": 5000,
+    "cifar100": 4000,
+    "synth_neg": 400
+  },
+  "accuracy": 0.9997,
+  "precision": 1.0,
+  "recall": 0.9993,
+  "f1": 0.9997,
+  "non_clothing_fpr": 0.0,
+  "dress_recall": 1.0,
+  "confusion_matrix": [
+    [
+      1410,
+      0
+    ],
+    [
+      1,
+      1457
+    ]
+  ],
+  "backend": {
+    "threshold": 0.65,
+    "samples": 2868,
+    "positives": 1458,
+    "negatives": 1410,
+    "accuracy": 0.9997,
+    "precision": 1.0,
+    "recall": 0.9993,
+    "f1": 0.9997,
+    "non_clothing_fpr": 0.0,
+    "dress_recall": 1.0,
+    "confusion_matrix": [
+      [
+        1410,
+        0
+      ],
+      [
+        1,
+        1457
+      ]
+    ],
+    "category_accuracy_on_positives": 0.906
+  },
+  "lite": {
+    "threshold": 0.5152,
+    "samples": 2868,
+    "positives": 1458,
+    "negatives": 1410,
+    "accuracy": 0.9132,
+    "precision": 0.9315,
+    "recall": 0.8951,
+    "f1": 0.9129,
+    "non_clothing_fpr": 0.0681,
+    "dress_recall": 0.9354,
+    "confusion_matrix": [
+      [
+        1314,
+        96
+      ],
+      [
+        153,
+        1305
+      ]
+    ]
+  },
+  "acceptance_checks": {
+    "backend_accuracy_ge_0_90": true,
+    "backend_precision_ge_0_90": true,
+    "backend_recall_ge_0_88": true,
+    "backend_non_clothing_fpr_le_0_05": true,
+    "lite_accuracy_ge_0_82": true,
+    "lite_non_clothing_fpr_le_0_12": true
+  }
+}

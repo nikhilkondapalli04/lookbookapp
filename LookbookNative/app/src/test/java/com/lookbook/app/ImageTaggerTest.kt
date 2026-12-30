@@ -1,10 +1,13 @@
 package com.lookbook.app
 
 import com.lookbook.app.ai.ImageTagger
+import com.lookbook.app.data.AutoTags
 import com.lookbook.app.data.Category
 import com.lookbook.app.data.ColourFamily
 import com.lookbook.app.data.Pattern
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -77,5 +80,27 @@ class ImageTaggerTest {
             Category.UNKNOWN,
             ImageTagger.suggestCategory(ColourFamily.WHITE, Pattern.SOLID, 1.0f).first
         )
+    }
+
+    @Test
+    fun autoTagsDefaultsPreserveCompatibility() {
+        val tags = AutoTags(
+            category = Category.TOPS,
+            categoryConfidence = 0.8f,
+            colour = ColourFamily.WHITE,
+            colourConfidence = 0.9f,
+            pattern = Pattern.SOLID,
+            patternConfidence = 0.85f,
+            explanation = "Test shirt"
+        )
+        assertTrue(tags.isWearable)
+        assertNull(tags.rejectionReason)
+    }
+
+    @Test
+    fun analyzeNullBitmapMarksNotWearable() {
+        val tags = ImageTagger.analyze(null)
+        assertFalse(tags.isWearable)
+        assertTrue(!tags.rejectionReason.isNullOrBlank())
     }
 }

@@ -1,0 +1,430 @@
+{
+  "version": 1,
+  "datasets": [
+    "ashraq/fashion-product-images-small",
+    "detection-datasets/fashionpedia"
+  ],
+  "counts": {
+    "total": 25,
+    "single_item": 18,
+    "multi_item_full_outfit": 5,
+    "multi_item_flatlay": 2
+  },
+  "samples": [
+    {
+      "id": "single_tops_51408",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "51408",
+      "article_type": "Shirts",
+      "product_name": "Myntra Men Blue and White Check Shirt",
+      "expected_category": "TOPS",
+      "expected_categories": [
+        "TOPS"
+      ],
+      "rel_path": "data/samples/verification/single_items/TOPS/hf_shirts_51408.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/1602/image/image.jpg?Expires=1798207004&Signature=rV7CpTuDm2whoYfuAvLjcfszbiPlP55FQ8OCCSYzyRVFXwYfPuGL2vfa3zEpbNpTlRefudgW4i7NPYzQQbD~FQvdwJ9Ry1Usi8VWqlKXaSL1fI6k88M-B~jCNcSCELgTmLXfdvmPU~V~xEHbb6BZk4~n10kLZ5OGkgK4GDSbKJopDAeNS2Sts2kncJWBGdOFVjbW9DUxCgDRHnsY2w2sWgqpF7Zd0H7r0gO8cGNDLnI9rLMcgS3JTgYM9bCxbDLUNObAQf3XyOKvMMd9mZ6ONgwLMcWRMBtp3KNyJs1QjuzAaherueIhh4dSRiG2HTy7BHsviiLlQ~zaEYibVxhm-A__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_tops_8186",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "8186",
+      "article_type": "Shirts",
+      "product_name": "Locomotive Men Check Lai Grey Shirts",
+      "expected_category": "TOPS",
+      "expected_categories": [
+        "TOPS"
+      ],
+      "rel_path": "data/samples/verification/single_items/TOPS/hf_shirts_8186.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/1621/image/image.jpg?Expires=1798207004&Signature=CbINRkadQABN2J96lV9blqzWeO9N0rvHDDl9WQsdSs3E8RPM8zFPDNiCr-P95F1FP7NWaWaix4Alv2dGWruOgl8lF3Eo5snfiIJH~JUzV6EjY~kuUvhPFcNw442gdyL2MrAkphAVihnHT8s5qdpt~sfFtRZpsqWXV0tahHHB9lMV4RUW0CWg2Zz7cbFgzF4SdZy3vCQpn6fGVhERrLr53~fqfH5zQuusQlf~j9vlw2DE~50P8~7ljnt8RrBYISS~rqUIm48zRvhadnqdJMMvETuTNcaAIK97frxoQ1keQCsHNd~O5BtfzmwHFHcHpnou49cJs-Ch~M2fP80mUvhd~Q__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_tops_3730",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "3730",
+      "article_type": "Tshirts",
+      "product_name": "CSK Mens Fangear Yellow Jersey",
+      "expected_category": "TOPS",
+      "expected_categories": [
+        "TOPS"
+      ],
+      "rel_path": "data/samples/verification/single_items/TOPS/hf_tshirts_3730.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/986/image/image.jpg?Expires=1798207005&Signature=ivhOqz24tV2B2XaCm3TI0ihWxMcbX8-uSrQRR6bVJdCFBcKeqB-cOTkeSfQcCyJUzhmr1W6mL-bQpKvE7OhwXfmhYHea7TqohH3JkAoXQj-sQ7knlzF1p7RGLn9ZBoE7XtjrnruixOM4a5sp~wWSpZz7brTYi81IqV~bF-j42Gpfd4bnTK5ixIbCO4UNCfOGyF91-8EllFp8iu3kqFo8axczBgKe2C1w4DY8ZOY4NvDsMSuzXcW8GnDZ0z~1xhqS71KNKbQKxfp83wXcdVg246Gd6CD0rIIBlebkFwOHCGsd1VxWOivqWCKF0bHwdph7215-dwLZzx-MPHrx6HPfrQ__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_outerwear_59112",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "59112",
+      "article_type": "Jackets",
+      "product_name": "Just Natural Men Olive Jacket",
+      "expected_category": "OUTERWEAR",
+      "expected_categories": [
+        "OUTERWEAR"
+      ],
+      "rel_path": "data/samples/verification/single_items/OUTERWEAR/hf_jackets_59112.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/10204/image/image.jpg?Expires=1798207008&Signature=uA8hA2pGrrWEe7yY4kNwu2U7zxaSSNLs-OaTemNOcor259pmy1QGCKuwBzTDu7A4P7Nc1GMy5mMIFUg8krCsQJEQazjg~yYqjatnK8mIddPACC5mdBwC6WTA-BDffyUmHZHg6W7ssTz~CcehnYato8oOIuV4hk7fLfgoOxPApJoTIH1m0l1jhZCuR9AtC5wF5qCUG1zO8lN1LUfUQRy9sEFojMUPw--WFhQhvGajsjg6qHXcMrziyiNUSUOACyovaBO6Dn0dVmMamEogFmLNdu0HiSZYo6U07CnqxLr-rnF8MbAJ6UWolE57S7CWQAjmUpOSE4Nfk6C4yUbikpm-iA__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_bottoms_15749",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "15749",
+      "article_type": "Trousers",
+      "product_name": "Highlander Men Solid Navy Blue Trousers",
+      "expected_category": "BOTTOMS",
+      "expected_categories": [
+        "BOTTOMS"
+      ],
+      "rel_path": "data/samples/verification/single_items/BOTTOMS/hf_trousers_15749.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/2327/image/image.jpg?Expires=1798207010&Signature=iWHrcL27Scr4sLuIAeGE8mtbBlQQEPQEOwjMPqPqOewQPFm-Ho3dqMaKJG-r3GWYZ874yszXrXTeGviEYN0M6r3TG8XPub-VkPjmuF~yy5HldwUaZLvJq3YShKe1vb5C5a85fmq71lekuF6kFK6hnUjjtWi0pbw32Ta-DMN~mwZ88kfrauNDezXyTrDxUtNlMUcXps5Ej3-~mumO9sF3jMHUxa0OK70J8vxt5jgfMwsZnZvQHQJKXAQ7NFbFzuORq7l4ZI47nJvnW~Xs1FewXJxXEYgMMqlzPpnBtc3fnsD32gb4uVIfjEWgeUP45r425C-vLajRJ4B7oT-hyTnicw__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_bottoms_15127",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "15127",
+      "article_type": "Trousers",
+      "product_name": "Arrow Sport Men Solid  Brown Trousers",
+      "expected_category": "BOTTOMS",
+      "expected_categories": [
+        "BOTTOMS"
+      ],
+      "rel_path": "data/samples/verification/single_items/BOTTOMS/hf_trousers_15127.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/2449/image/image.jpg?Expires=1798207010&Signature=fPQJoL7RrqaErUFoSBuBrQWc9sZ8-mE0OrWuxXLQYwZXlH9Whh20s~LwFInWEbBfbzWxoAU3nw2pxhJacoOdaYPewoohQW8bfQIpZSd1EUnJQX680adVw7pzysYx8H9ORW2YU7afLMCHs41q1OfKe66wdCPALwZ~lyYWmiQs1FV6sRxJ4jJyrJsg3uusLREql~CrjleunV7ZPNJPmGGGwBOcyKnzqJ3cZdc03R9cvB~E2g0wRVCeBkIb52-KkG77xYfQewjFrx4dJsVH95SQ-fLDc2wvH4CI9RpGZUUWLulT6vcOCXkigNEwCEwCrq3yIj56piNufHYSYhP1DrE5vA__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_bottoms_11348",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "11348",
+      "article_type": "Jeans",
+      "product_name": "Lee Men Navy Blue Powell Fit Jeans",
+      "expected_category": "BOTTOMS",
+      "expected_categories": [
+        "BOTTOMS"
+      ],
+      "rel_path": "data/samples/verification/single_items/BOTTOMS/hf_jeans_11348.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/3563/image/image.jpg?Expires=1798207011&Signature=LQivMDmLLLzQ4yruk9DhthEZuLFjBpz4pEl9RniKzRCx-tJsP4xqBkYGQeZOwcivamcFj7Pm~x873sOL3-RjYdp5t0vrAQLVRYaEWLtTyjcrlmva1blRLQn-9tG2CU93rgBJ2QheJ0vdqYScWKaK1dCROIBk-JbUkDGjInup7u-tj06LrYo9E~7maXp5eP~skHRRX8NTWN1p1b9emSPU13LrF9BDIuTcpFqMgEqWufiL935Uo9IWD5WeN5dTLs7DogWae7jH64ysWvBDOOjcNeenZbo4K5zYFtwflGBU~3fsQxoGTIEvxPW-8oGR5s4yqQO8b5i0vrqLpWDzD2CEJg__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_dresses_27223",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "27223",
+      "article_type": "Dresses",
+      "product_name": "Doodle Kids Girl Printed Blue Dress",
+      "expected_category": "DRESSES",
+      "expected_categories": [
+        "DRESSES"
+      ],
+      "rel_path": "data/samples/verification/single_items/DRESSES/hf_dresses_27223.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/2525/image/image.jpg?Expires=1798207013&Signature=F0m1tjhCeanTGFAj9mcXm14n-ku~JXLO1OZ2m3IGjc3rmgIiAkZpsH-5PezxvmasirrNgEhQY2PgCuMtAbarI8ZtxLw2AlHzFCQ8DWN8dhuW9HOhv4DQNf748FQMH1qcuci7Es3kRHnJGV~we2n157Kz9ryCBQck5WRk5BwZTCRauAILN0YPzSQmXrRYXdRFH46MuGu3ldgaYeaT2kZY3-g3vR7iEA9zadZtAzNHLSoxbIIMeSk79ZVPMp0Y9q1XWWxvoy8ff9S5nIpcFl~8ivMjbF32I1TqwJtG08YZVk9GBv9jUJqclToBfOiR2UCKfrutPcdhIK4wCgwfSHImBw__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_dresses_13472",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "13472",
+      "article_type": "Dresses",
+      "product_name": "United Colors of Benetton Women Solid White Dress",
+      "expected_category": "DRESSES",
+      "expected_categories": [
+        "DRESSES"
+      ],
+      "rel_path": "data/samples/verification/single_items/DRESSES/hf_dresses_13472.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/2551/image/image.jpg?Expires=1798207013&Signature=bRart2TkVSLbCpwhcb6SgY1EWGQfPXSVlOTS6kxVS9ggsZSwNyVUFkj9GE08AVs4VH3G5S3oKTTzFSfng1oPWXHwUX-8tExT~GaudyrZfuaqXZxYz28GGhfTWrZ8vCDtohnXw6wYloeWNPAEdR8QmklNIrCeemDVJbaH3tdWWS2lBPoTQ~lszUEhgjrj1skDTf4IVGPQ0fBumIjnfqvem2bmV~eakj9Vg3BXUVVlylCStaNROn~RzCd7ErjtweyLXlYcwElpXh5LMUl9FnwGN61I7clLSgr4zmJVhBR8pIwXbyKeC6njRDrj0TQF9rllYAUpZ8glUFDla-IlUWx7Jw__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_dresses_6872",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "6872",
+      "article_type": "Dresses",
+      "product_name": "Forever New Women's Lacy Black Dress",
+      "expected_category": "DRESSES",
+      "expected_categories": [
+        "DRESSES"
+      ],
+      "rel_path": "data/samples/verification/single_items/DRESSES/hf_dresses_6872.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/3115/image/image.jpg?Expires=1798207013&Signature=Mmg9bkEPtN7S848w83agn-vVVuMp8pMDlukiiGl-QYXVWQgpjrBcgcMsE~g0D8-WgSdi3-rmpA6mpKkp3wvznfk-M5XSFKJ5b~FCAlqWg0dymaEPULl5gCfg4JVp6w1wBgxV4PfI7bBTWSA5azwHzTS1C5oOyYQY66xKtcKLh~1bwn-EutCO6rTIF0gEomJqfY7ei~EEfCCu7Ww-xQ7KPHI-gCuiItobiXVAkbGuNChqBfD2ARpKoEI2luJsZ-nOY-uU0zGUgL5F1X2v6Z9aLMXiyzrdBODdxIPrZwj70zHEGpzhgqi9TtzFsy4AYCy76ZlIvr35-BaVcqFIVoxWaQ__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_shoes_7363",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "7363",
+      "article_type": "Formal Shoes",
+      "product_name": "Red Tape Men Black Semi Formal Shoes",
+      "expected_category": "SHOES",
+      "expected_categories": [
+        "SHOES"
+      ],
+      "rel_path": "data/samples/verification/single_items/SHOES/hf_formal_shoes_7363.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/1362/image/image.jpg?Expires=1798207015&Signature=YLa-nUGbYQu7W9IFvAiZXwCu~71ubHkTV4so3et0fn9-B4j2-LFgZKjrd2YeGT0O6qQzdFc6bPnE8~RPyBYeo71ULWP~MhB6GqaX7VIVp7VQ8WXYxrWkCHQUbOOnWEuRtauYktXgXf9H1VRO6Bj2L8mjIMypZMhxN5MrZSEWrppqcpi8h6BRm8IBHs7m~0sRDS2hIw4mapZnHEKnHdN9CkziNROF4PqUfYQ42niu3ouVU-7WmXZh59C1o1ZD7NDTcIyFH-S61FfQhqr~0V0~-Whja-w8x1StAPgPF6HRRAHOvd1hLIb4y5CqqrfEvQ0sLdYj~amXLhL3dUjHwlHpTA__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_shoes_30256",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "30256",
+      "article_type": "Formal Shoes",
+      "product_name": "Red Tape Men Black Semi Formal Shoes",
+      "expected_category": "SHOES",
+      "expected_categories": [
+        "SHOES"
+      ],
+      "rel_path": "data/samples/verification/single_items/SHOES/hf_formal_shoes_30256.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/1424/image/image.jpg?Expires=1798207015&Signature=p0vbRoHASq9JfLTNwaoXMqbwtLxeqx8aPTUz67jFVAqfCpBtrhgujdNGjaxyfgeZhXC5goLEIAEImxx7pppm4I7vaSDkDVYuEPhzWH4KkZWfIBAlWOzH-jM73diW4eXn~0aabz3ezE8n8tCoSOuxIsHLfkSWVxuor5sN8dARcnXByU5bLPLDQIOZL6x4EwWRkvjSjRQSuN~DVdYQI6A9XfW5rItURdUiEE6Nc2S7pm1gIlIDYwis5w9jSxHwpoDWrlORB5kbZX1CIJGkivwa49wcPjpJXtAJPCW4Q7~F4Nxy9ZMFVXgV8q3X99Lstg68XvT9OvjMVleFOQ6dBNNcEQ__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_shoes_16165",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "16165",
+      "article_type": "Casual Shoes",
+      "product_name": "Enroute Men Leather Brown Casual Shoes",
+      "expected_category": "SHOES",
+      "expected_categories": [
+        "SHOES"
+      ],
+      "rel_path": "data/samples/verification/single_items/SHOES/hf_casual_shoes_16165.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/879/image/image.jpg?Expires=1798207018&Signature=IxZfF~bVp~oTbr-B4xCX-QHrjvNN2Pp4Vft4MzQghN76FzDGpbaRNs~pf~kEK8~22u-49BurYQVUi9bNh9fnvit~iqNDo0EuqEGpt4SnEvViKgyqA0O0~EfxXrYsxnLwBnRyLWy3RAxQpCvFSbPkR6VpPAyJ8v88QSHxzAEB~fa9pWlQmYPJRy79-VUyunrh6-VuGhfX0nVQuwU~mjAdnfeb6MhhGhUlhtGdLq~uA8cfbgoNRdcRGh9PttAbgPWMS23-mARm7ZPXqp77kU~uBekMxjbMzYHbL-j7njt~DbXOnFoKd4I-5w7jtkRvmV8jlXjD6ueqJT9svn~2AeqZyA__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_accessories_22950",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "22950",
+      "article_type": "Watches",
+      "product_name": "Fastrack Unisex Black Dial Watch 9915PP13",
+      "expected_category": "ACCESSORIES",
+      "expected_categories": [
+        "ACCESSORIES"
+      ],
+      "rel_path": "data/samples/verification/single_items/ACCESSORIES/hf_watches_22950.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/102/image/image.jpg?Expires=1798207020&Signature=ms42BvOrSSQ4pO-k7SnQ~qf5MTG8V9RXqILZXQNI~9P4nBdO3IQ56jA1UH-yhfviJ4AmeVcZf6Oa4oB257Kgq0RR18SUPfc77FdQ61b1acXKfrmRlCucFWd~KYxOQKvSUjtJmP8gFooKm5zzvCwTukJMLq9sJAyX8lIMcPyYZgI1p3iBBMNDuQoCDKHMZf49evlOqXbqxliaVW3fCt6i6KVNHSiOhweBT3ez3VyoC3P4SutuoUxBUYYQnvtE4stbVT5y1BqiS9Le~6x0dAz2MWvRlcUdTPKzJRcbCA85HlSR0ATupaVz60Sw61fDNAxoXvOs27UJhJ8Sc01rbTSNyQ__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_accessories_13841",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "13841",
+      "article_type": "Watches",
+      "product_name": "ADIDAS Unisex Three Small Dials White Watches",
+      "expected_category": "ACCESSORIES",
+      "expected_categories": [
+        "ACCESSORIES"
+      ],
+      "rel_path": "data/samples/verification/single_items/ACCESSORIES/hf_watches_13841.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/123/image/image.jpg?Expires=1798207020&Signature=S3iY7sqlMNdUwqfQMSK-PxO6xKVX1qCqUD8mBho2G0rwa-doIN~0WhQ53GVY0fvpesjvIf3iXVI7129Lru~4rk8dleTmfT3ZVfOnGfFfzUDB9NLnHDQ1ZIf1uJU0h50N1EnxPiuuQnq--56zolJD1HqfObJqjo-nu2YVwSdnniRnfOyRTqCiBbdtK3tWXhyHx3FSiyrBm1SyyrJqIOP5dTGeS3AeUOfiEIXTjA8GggcBF6d44NZJAB3BipQEAO5D3fJVD3stWUbCdxHSZ4QQMQi6plGVltn0ukwVgijLv2SV3Z5E5vksENPi2s~E~0dbM~cavpCaNtR0iKEyEg5LeA__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_accessories_8110",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "8110",
+      "article_type": "Watches",
+      "product_name": "Fastrack Men Economy 2 Analg Black Watch",
+      "expected_category": "ACCESSORIES",
+      "expected_categories": [
+        "ACCESSORIES"
+      ],
+      "rel_path": "data/samples/verification/single_items/ACCESSORIES/hf_watches_8110.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/128/image/image.jpg?Expires=1798207020&Signature=vl-CC6qaopKoGDb1vnWqJ~IUZVC9rPVnHc~Mt1fN7vPGYtIskmvC7dg6Dkq5ZnZe~iFvMetbwLrPkeE88pLZkb1h0g7tu1HjwDatxAneJhKCxemhBA79swNjWaoPkp6PrBZqAUlxYvZuEmooYzCmUfNvF9nE-gjVpz0Y49Pngmfq3EFXsgyPxdvwgOp9JiTzJt2Z8axRcDeeFVrEZ2tu8yHmmoVbcVZtZP88HIqaRWQXiR7zHNBh5E9SX~5cVCgL0X9tY9aizi-bbBDBAH-kn1KqOLDP1eH5J-0642zkh-6Ix50N3Yo6JMp8B~eBGc-FImIlnZThkDaIYFQMtORCug__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_accessories_16959",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "16959",
+      "article_type": "Sunglasses",
+      "product_name": "Image Women Classic Eyewear Brown Sunglasses",
+      "expected_category": "ACCESSORIES",
+      "expected_categories": [
+        "ACCESSORIES"
+      ],
+      "rel_path": "data/samples/verification/single_items/ACCESSORIES/hf_sunglasses_16959.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/887/image/image.jpg?Expires=1798207023&Signature=waFK2f4ntTMd3vvAj2V-~~cDHvgh0p3OxKMxbODa2ROOCtEROIQ9dDUzlTGb5JEMck9tnkiNHLbDlml3pZpDL70TA1wNUrUSHKnC87~KX3z4a-IBRQWcCDBq7RTM2MfziZ3MqJHqfGfiVHgkbW9JNVopyBnox1y1Z~m5uxKe8WRPhHjY1J0XRlzsXbRQtDTzpudwNwHtI2lg9uhvFifLL5x1L5va4Q-I5Ghr-JlwnSS1ZeTzNUdnN-DLpe1PYgm2PhGHXILbfAjouh2S0g8VfrbblE7EHMIOqBbiOlPuWZgOxP5LtTOTdJTMomlVxbF61s1C~KYkFbHpD5qOHAzqYQ__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "single_accessories_20604",
+      "sample_type": "single_item",
+      "dataset": "ashraq/fashion-product-images-small",
+      "dataset_item_id": "20604",
+      "article_type": "Handbags",
+      "product_name": "Baggit Women Umbrella Dum Brown Handbag",
+      "expected_category": "ACCESSORIES",
+      "expected_categories": [
+        "ACCESSORIES"
+      ],
+      "rel_path": "data/samples/verification/single_items/ACCESSORIES/hf_handbags_20604.jpg",
+      "width": 60,
+      "height": 80,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/ashraq/fashion-product-images-small/--/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/--/default/train/304/image/image.jpg?Expires=1798207028&Signature=rRQFVFZcR5NfzHHS6Yp1I02EMK9aRYOyF0TkE8BArRFkINxRA5KW6SWdKlGtRz18MoJktlLJpVGP2kAu8jAYPyEK2f~lLRk~WuXfD1p0ymIbj~xvkdNj5BsNiOuTrY0Ynke44W3hjq6jm2XybXoGegbPQ~cbhB5UmhKVySt53f8VxFkdDZ2uu6uFgGtKDKmfjmZm7TA3W7fUQfBX-wiP-VDzGUqVDvC1kklxlNPTmKBUVdhreViDtaupKBC9SvWIX83gQgUubF9IguDmN29i-SqHhyJ7fzCuOmuptVfLg8C1P51XRl6gNM9qy890-YqwMp1aYiWJoZkWHI0f6cdlYg__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "outfit_fashionpedia_6410",
+      "sample_type": "multi_item_full_outfit",
+      "dataset": "detection-datasets/fashionpedia",
+      "dataset_item_id": "6410",
+      "article_type": "Full Outfit",
+      "product_name": "Fashionpedia Outfit #6410 (SHOES, BOTTOMS, OUTERWEAR, ACCESSORIES)",
+      "expected_category": null,
+      "expected_categories": [
+        "SHOES",
+        "BOTTOMS",
+        "OUTERWEAR",
+        "ACCESSORIES"
+      ],
+      "rel_path": "data/samples/verification/multi_item/fashionpedia_6410.jpg",
+      "width": 682,
+      "height": 1024,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/detection-datasets/fashionpedia/--/80845435ce686b8a9dbf70a05452fbfb8e09cdd7/--/default/val/2/image/image.jpg?Expires=1798207029&Signature=AFctCfRy26mHVdDlTDaMN8W6faRNCEblbIf586tgqRuOxW6E7PHpq3Ekdpre4IId-q8rx4t82JmSY1y8WRwXMC~WqhCcC6BMYalLyi~GPG3dP7rkJFiD7KwHgGwTRZJTT9paQ6ZBsCJFik0I-sK9OUwSxkggL~a6BSl6BrY1HZtfqdzRjwb12ScydI3n9M-7FGYkgCVdNYJh8SMAgZPQDprwRPGzsKzi2nD7KU-eQ96~I2yRjE-KN~6lG~o5RkmfKvaRVtnxeryVzlKi-tkZja4hewfLXmw3SmYpucfW5ODvuJdrbuHJG2XvNNiYqiwpxsvXHNqlBXWXkvCDUKhzeQ__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "outfit_fashionpedia_7487",
+      "sample_type": "multi_item_full_outfit",
+      "dataset": "detection-datasets/fashionpedia",
+      "dataset_item_id": "7487",
+      "article_type": "Full Outfit",
+      "product_name": "Fashionpedia Outfit #7487 (TOPS, SHOES, BOTTOMS)",
+      "expected_category": null,
+      "expected_categories": [
+        "TOPS",
+        "SHOES",
+        "BOTTOMS"
+      ],
+      "rel_path": "data/samples/verification/multi_item/fashionpedia_7487.jpg",
+      "width": 682,
+      "height": 1024,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/detection-datasets/fashionpedia/--/80845435ce686b8a9dbf70a05452fbfb8e09cdd7/--/default/val/3/image/image.jpg?Expires=1798207029&Signature=pwFL1XeshVgvUCUCalEFX0B5oyruPC4QJETg2sDjFCeexcXceTJ1oC67J343eXnpLq2pQJxzkbz5-ZnDv9Q7wIGLk1sXgffa4UK-GZ0bv1hF6aBiwn6gCVWX1LpK9D2S~yr-28SdDH1-An1LoCEr84ziBjI6XnUIGySCfA2ZCbGEBnQ9CZMaIqoX~S79nckKmXXDylTFBZld5lWTelDdXf-arLrhx5YY9ZmHlm4AU1tFD-JgbXJbyAOHhVJDIAvQT~vKyAUnOUX7-pR06KyVYBXafFZsDIA6DCVRjsnE-nM3bFVgDjET3hKDuN4FJpDMgOuZfFckcOXLiPLJtTsWzA__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "outfit_fashionpedia_7780",
+      "sample_type": "multi_item_full_outfit",
+      "dataset": "detection-datasets/fashionpedia",
+      "dataset_item_id": "7780",
+      "article_type": "Full Outfit",
+      "product_name": "Fashionpedia Outfit #7780 (BOTTOMS, TOPS)",
+      "expected_category": null,
+      "expected_categories": [
+        "BOTTOMS",
+        "TOPS"
+      ],
+      "rel_path": "data/samples/verification/multi_item/fashionpedia_7780.jpg",
+      "width": 683,
+      "height": 1024,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/detection-datasets/fashionpedia/--/80845435ce686b8a9dbf70a05452fbfb8e09cdd7/--/default/val/5/image/image.jpg?Expires=1798207029&Signature=PKQu3zUlhPN7xvhdecjJF~Gfo4KcxHU7NCCUyXiLcDScuaB05T8JixnDEwaeVJuc0Qr9-lpFNK~rApWLXGc3-Jye5ccrwXox8tbTLCHxQDjEXrHjz0uhuq62xHQpcFIHKETNXC24gmiJ29MJ6SW5Kqv19RUjPej4lKeJjKzxe2rf5eskpQNM0gY2X7orV6VDOujZgWnUCgwdWh1kUbrpNAf0C7m9xpCVgkuMWgsNrFckEYizAVd5V7ZrL9cHhZLCU8n5QzlAaXsdRWMvfBSc3MF9jmI1QjNX3ryf3JI7ebXWdVHYxCe2ProjDtYmMRymlEuiw7oaVCVjeQIM9BBlow__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "outfit_fashionpedia_8457",
+      "sample_type": "multi_item_full_outfit",
+      "dataset": "detection-datasets/fashionpedia",
+      "dataset_item_id": "8457",
+      "article_type": "Full Outfit",
+      "product_name": "Fashionpedia Outfit #8457 (DRESSES, SHOES)",
+      "expected_category": null,
+      "expected_categories": [
+        "DRESSES",
+        "SHOES"
+      ],
+      "rel_path": "data/samples/verification/multi_item/fashionpedia_8457.jpg",
+      "width": 683,
+      "height": 1024,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/detection-datasets/fashionpedia/--/80845435ce686b8a9dbf70a05452fbfb8e09cdd7/--/default/val/8/image/image.jpg?Expires=1798207029&Signature=CGS4K-69W0uvRiQNq6Zu0zFzttlVngZZjFHA1ZFcBvFox0-0DivFu0crocFDgQoDvZ0buPbj6xTySC6F71pjeW5kul6fioUh1kZeSGhvS9VOY96uoezjKOFFkYWZhonZ698OIntwRyG4~XAXF2OJqs4hmQlZv2X0DM0J856ConU3jtvemgmDpNAZzrhVLWy8MmaC5cuILBPpoIzNiQR80R-lZJvVZ0oy2uczgBrs0rSpXZowPhPc~QlbtRDEML79HjMNynYOlKlU-18WcQrzfKS-vx-NGRzEKxvvXvn3cFw03DL50iZVtdBt2tUR26nlsy-8eqkRAu3VgZhGPFL~Dw__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "outfit_fashionpedia_8519",
+      "sample_type": "multi_item_full_outfit",
+      "dataset": "detection-datasets/fashionpedia",
+      "dataset_item_id": "8519",
+      "article_type": "Full Outfit",
+      "product_name": "Fashionpedia Outfit #8519 (SHOES, DRESSES)",
+      "expected_category": null,
+      "expected_categories": [
+        "SHOES",
+        "DRESSES"
+      ],
+      "rel_path": "data/samples/verification/multi_item/fashionpedia_8519.jpg",
+      "width": 682,
+      "height": 1024,
+      "source_url": "https://datasets-server.huggingface.co/cached-assets/detection-datasets/fashionpedia/--/80845435ce686b8a9dbf70a05452fbfb8e09cdd7/--/default/val/9/image/image.jpg?Expires=1798207029&Signature=wOEZ3hAIQz0cZXyh7BSRqJ9norKVkeC3bWrh4Qe0H3gMYRD6ydJIVvaCpbMf~gUKVElVKhNM8ywLan8~W1L0BoMLxIgaRCkKoIYtllSfY~qimhw8A4gcnwfI~~YyNaevMrL2Vym8Lr2XIsj7N4wfss2cjMtlA-YYyug2m0oLhC6QYQb9P-z21z~u~GUH--zpJGjmztZ3SffoQnGrdH3jjvKmpVZ2-U~uv9bPS3kWR5dtgQJB6FN8Kt18Bdye1~HPmyXA3EF5OOWj-e-RghDnFH0th4g~R4ZXUjrXruW1M0G2WVTecbac0B4ZHc6vtvMN25ZJVi1ucMcStNM4OGcx7g__&Key-Pair-Id=K3C0L9WB6U5DUC"
+    },
+    {
+      "id": "flatlay_studio_separates_01",
+      "sample_type": "multi_item_flatlay",
+      "dataset": "ashraq/fashion-product-images-small (studio flat-lay arrangement)",
+      "dataset_item_id": "59112,51408,22950,15749,7363",
+      "article_type": "Flat-Lay Outfit",
+      "product_name": "Real Product Flat-Lay (Outerwear + Top + Watch + Bottoms + Shoes)",
+      "expected_category": null,
+      "expected_categories": [
+        "OUTERWEAR",
+        "TOPS",
+        "ACCESSORIES",
+        "BOTTOMS",
+        "SHOES"
+      ],
+      "rel_path": "data/samples/verification/multi_item/flatlay_studio_separates_01.jpg",
+      "width": 480,
+      "height": 600,
+      "source_url": null
+    },
+    {
+      "id": "flatlay_studio_capsule_02",
+      "sample_type": "multi_item_flatlay",
+      "dataset": "ashraq/fashion-product-images-small (studio flat-lay arrangement)",
+      "dataset_item_id": "8186,13841,15127,30256",
+      "article_type": "Flat-Lay Outfit",
+      "product_name": "Real Product Flat-Lay Capsule (Top + Watch + Bottoms + Shoes)",
+      "expected_category": null,
+      "expected_categories": [
+        "TOPS",
+        "ACCESSORIES",
+        "BOTTOMS",
+        "SHOES"
+      ],
+      "rel_path": "data/samples/verification/multi_item/flatlay_studio_capsule_02.jpg",
+      "width": 480,
+      "height": 600,
+      "source_url": null
+    }
+  ]
+}

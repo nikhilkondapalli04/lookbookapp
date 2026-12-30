@@ -36,8 +36,16 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-3-5-sonnet-latest"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-4-hydrogen"
+    gemini_model: str = "gemini-2.5-flash"
     gemini_interactions_url: str = "https://generativelanguage.googleapis.com/v1beta/interactions"
+
+    # Local Garment Classifier
+    classifier_model_path: str = "app/ml/artifacts/garment_classifier.pt"
+    classifier_meta_path: str = "app/ml/artifacts/garment_classifier_meta.json"
+    classifier_threshold_override: float | None = None
+
+    # Processed Flat-Lay Media Storage
+    media_storage_dir: str = "data/processed_media"
 
 
 @lru_cache

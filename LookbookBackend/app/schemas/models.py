@@ -10,6 +10,7 @@ class Category(str, Enum):
     OUTERWEAR = "OUTERWEAR"
     DRESSES = "DRESSES"
     SHOES = "SHOES"
+    ACCESSORIES = "ACCESSORIES"
     UNKNOWN = "UNKNOWN"
 
 
@@ -58,6 +59,28 @@ class Occasion(str, Enum):
     WEEKEND = "WEEKEND"
     FORMAL = "FORMAL"
     EVENING = "EVENING"
+
+
+class WeatherCondition(str, Enum):
+    WARM = "WARM"
+    MILD = "MILD"
+    COOL = "COOL"
+    COLD = "COLD"
+    RAINY = "RAINY"
+
+
+class PalettePreference(str, Enum):
+    ANY = "ANY"
+    NEUTRALS = "NEUTRALS"
+    EARTH_TONES = "EARTH_TONES"
+    MONOCHROME = "MONOCHROME"
+    BOLD_ACCENT = "BOLD_ACCENT"
+
+
+class LayeringPreference(str, Enum):
+    LIGHT = "LIGHT"
+    BALANCED = "BALANCED"
+    LAYERED = "LAYERED"
 
 
 class UserSyncRequest(BaseModel):
@@ -169,3 +192,43 @@ class ScoredOutfitResponse(BaseModel):
     score: ScoreBreakdownSchema
     why_it_works: list[str]
     match_percent: int = Field(ge=0, le=100)
+
+
+class NormalizedBBox(BaseModel):
+    x1: float = Field(ge=0.0, le=1.0)
+    y1: float = Field(ge=0.0, le=1.0)
+    x2: float = Field(ge=0.0, le=1.0)
+    y2: float = Field(ge=0.0, le=1.0)
+
+
+class IsolatedGarmentItem(BaseModel):
+    temp_id: str
+    suggested_name: str
+    category: Category
+    colour: ColourFamily
+    pattern: Pattern
+    formality: Formality
+    vibes: list[Vibe] = Field(default_factory=list)
+    confidence: float = Field(ge=0.0, le=1.0)
+    bbox: NormalizedBBox
+    isolated_image_url: str
+    imagekit_file_id: str | None = None
+    local_file_id: str | None = None
+    isolated_png_base64: str | None = None
+    has_alpha: bool = True
+
+
+class PhotoIsolationResponse(BaseModel):
+    is_wearable: bool
+    is_multi_item: bool
+    reason: str
+    items: list[IsolatedGarmentItem] = Field(default_factory=list)
+
+
+class WardrobeBatchCreate(BaseModel):
+    items: list[WardrobeItemCreate] = Field(min_length=1, max_length=20)
+
+
+class WardrobeByCategoryResponse(BaseModel):
+    total_count: int
+    categories: dict[str, list[WardrobeItemResponse]]
