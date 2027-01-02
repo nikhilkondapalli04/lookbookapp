@@ -1,5 +1,7 @@
 package com.lookbook.app.data
 
+import androidx.core.content.edit
+import androidx.core.graphics.scale
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -36,17 +38,17 @@ object AuthSession {
     fun init(ctx: Context) {
         appContext = ctx.applicationContext
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val editor = prefs.edit()
-        for ((key, value) in prefs.all) {
-            if (key.startsWith("user_") && value is String) {
-                val obj = runCatching { JSONObject(value) }.getOrNull() ?: continue
-                if (obj.has("pass")) {
-                    obj.remove("pass")
-                    editor.putString(key, obj.toString())
+        prefs.edit {
+            for ((key, value) in prefs.all) {
+                if (key.startsWith("user_") && value is String) {
+                    val obj = runCatching { JSONObject(value) }.getOrNull() ?: continue
+                    if (obj.has("pass")) {
+                        obj.remove("pass")
+                        putString(key, obj.toString())
+                    }
                 }
             }
         }
-        editor.apply()
     }
 
     // ── storage helpers ──
@@ -60,9 +62,9 @@ object AuthSession {
     private fun write(key: String, value: String?) {
         val ctx = appContext
         if (ctx != null) {
-            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
                 if (value == null) remove(key) else putString(key, value)
-            }.apply()
+            }
         } else {
             if (value == null) mem.remove(key) else mem[key] = value
         }
@@ -109,7 +111,7 @@ object AuthSession {
         val scaled = if (cropped.width == 256 && cropped.height == 256) {
             cropped
         } else {
-            Bitmap.createScaledBitmap(cropped, 256, 256, true)
+            cropped.scale(256, 256, true)
         }
         if (cropped !== bitmap && cropped !== scaled && !cropped.isRecycled) {
             cropped.recycle()

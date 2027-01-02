@@ -31,15 +31,15 @@ Run connectedDebugAndroidTest with a connected emulator or a test phone. A build
 If pytest cannot start, create a separate Python 3.12 environment, install LookbookBackend/requirements.txt and run python -m pytest -q -rs.
 Check the lint report and run a release build on physical devices before rollout.
 
-## 2. Review and push a branch
+## 2. Review and push the lint cleanup
 
 Run from the repository root. Check the existing origin points to your repository. The following includes earlier pending Lookbook edits and leaves unrelated root photo deletions unstaged.
 
 ~~~powershell
 git branch --show-current
 git remote get-url origin
-git switch -c release/lookbook-play-1
-git add -- .gitignore GOOGLE_PLAY_RELEASE.md LookbookBackend/app LookbookBackend/scripts LookbookBackend/sql/release_checks.sql LookbookBackend/tests LookbookBackend/vercel.json LookbookNative/tools/AccessoryFixtures.java LookbookNative/app/src LookbookNative/build.gradle LookbookNative/app/build.gradle LookbookNative/app/proguard-rules.pro
+if ((git branch --show-current) -ne 'release/lookbook-play-1') { throw 'Check the current release branch before staging.' }
+git add -- GOOGLE_PLAY_RELEASE.md LookbookNative/Check-Release.cmd LookbookNative/app/build.gradle LookbookNative/app/src/main LookbookNative/design/hero_bg.jpg LookbookNative/gradle/wrapper/gradle-wrapper.properties
 git diff --cached --check
 git diff --cached --stat
 git diff --cached --name-only
@@ -49,8 +49,8 @@ git ls-files --error-unmatch LookbookBackend/app/ml/artifacts/garment_classifier
 Review the staged changes in your editor. Stop if you see credentials, personal photos, signing files or unrelated changes. Unstage specific files using git restore --staged -- followed by the filename. After review run the following.
 
 ~~~powershell
-git commit -m "Harden Lookbook authentication, privacy, media handling and wardrobe sync"
-git push -u origin release/lookbook-play-1
+git commit -m "Resolve Android release lint warnings and add the release checker"
+git push origin release/lookbook-play-1
 ~~~
 
 Open a pull request into main. Check whether Vercel deploys branch previews automatically before pushing. Never connect a public preview to live user data.

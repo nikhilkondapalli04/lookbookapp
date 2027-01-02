@@ -1,11 +1,13 @@
 package com.lookbook.app.data
 
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -97,7 +99,7 @@ object ImageDecoder {
         val scale = boundedMax.toFloat() / longest.toFloat()
         val targetW = (w * scale).roundToInt().coerceAtLeast(1)
         val targetH = (h * scale).roundToInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(softwareBmp, targetW, targetH, true)
+        val scaled = softwareBmp.scale(targetW, targetH, true)
         if (scaled !== softwareBmp && softwareBmp !== bmp && !softwareBmp.isRecycled) {
             softwareBmp.recycle()
         }
@@ -128,7 +130,7 @@ object ImageDecoder {
         if (copied != null) {
             return copied
         }
-        val canvasBmp = Bitmap.createBitmap(
+        val canvasBmp = createBitmap(
             bmp.width.coerceAtLeast(1),
             bmp.height.coerceAtLeast(1),
             Bitmap.Config.ARGB_8888

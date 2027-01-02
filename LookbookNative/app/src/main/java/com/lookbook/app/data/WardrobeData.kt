@@ -1,5 +1,7 @@
 package com.lookbook.app.data
 
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
@@ -75,7 +77,7 @@ object WardrobeStore {
     }
 
     private fun publish(items: List<ClothingItem>) {
-        preferences?.edit()?.putString(currentKey, gson.toJson(items))?.apply()
+        preferences?.edit { putString(currentKey, gson.toJson(items)) }
         userShelves[currentKey] = items
         _items.value = items
     }
@@ -108,7 +110,7 @@ object WardrobeStore {
         val records = userShelves.remove(email) ?: load(email)
         records.filter { it.id.matches(Regex("offline-[a-fA-F0-9-]{36}")) }
             .forEach { File(ctx.filesDir, it.id + ".png").delete() }
-        preferences?.edit()?.remove(email)?.apply()
+        preferences?.edit { remove(email) }
         if (currentKey == email) _items.value = emptyList()
     }
 
@@ -123,7 +125,7 @@ fun persistOfflinePhoto(context: Context, id: String, bitmap: Bitmap?, source: S
             if (bitmap != null) {
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
             } else {
-                val uri = Uri.parse(requireNotNull(source))
+                val uri = requireNotNull(source).toUri()
                 require(uri.scheme == "content" || uri.scheme == "file")
                 requireNotNull(context.contentResolver.openInputStream(uri)).use { it.copyTo(out) }
             }

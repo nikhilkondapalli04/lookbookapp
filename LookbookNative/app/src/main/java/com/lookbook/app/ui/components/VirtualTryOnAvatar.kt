@@ -1,5 +1,6 @@
 package com.lookbook.app.ui.components
 
+import androidx.core.graphics.toColorInt
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -598,7 +599,7 @@ private fun EquippedSlotPill(
 private fun parseSkinColor(faceColorHex: String?): Color {
     val candidate = faceColorHex?.takeIf { it.isNotBlank() } ?: DefaultSkinHex
     return try {
-        Color(android.graphics.Color.parseColor(candidate))
+        Color(candidate.toColorInt())
     } catch (_: Exception) {
         Color(0xFFD8B49A)
     }

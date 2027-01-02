@@ -1,5 +1,6 @@
 package com.lookbook.app.data
 
+import com.lookbook.app.R
 import android.content.Context
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -37,12 +38,7 @@ object GoogleAuthClient {
             )
         }
 
-        val webClientIdRes = activityContext.resources.getIdentifier(
-            "default_web_client_id",
-            "string",
-            activityContext.packageName
-        )
-        val webClientId = if (webClientIdRes != 0) activityContext.getString(webClientIdRes) else ""
+        val webClientId = activityContext.getString(R.string.default_web_client_id)
         if (webClientId.isBlank()) {
             return Result.failure(
                 IllegalStateException(

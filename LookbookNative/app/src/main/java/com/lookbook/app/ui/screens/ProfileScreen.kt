@@ -1,5 +1,6 @@
 package com.lookbook.app.ui.screens
 
+import androidx.core.graphics.toColorInt
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -634,7 +635,7 @@ internal fun ProfileScreenContent(
 }
 
 private fun String.toProfileComposeColor(): Color = try {
-    Color(android.graphics.Color.parseColor(this))
+    Color(this.toColorInt())
 } catch (_: Exception) {
     Color.Gray
 }

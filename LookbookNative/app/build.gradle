@@ -10,6 +10,10 @@ android {
 
     defaultConfig {
         applicationId "com.lookbook.app"
+        // Keep non-Firebase developer builds compilable without generated resources.
+        if (!project.file("google-services.json").exists()) {
+            resValue "string", "default_web_client_id", ""
+        }
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -64,6 +68,7 @@ android {
 
 dependencies {
     implementation "androidx.core:core-ktx:1.16.0"
+    implementation "androidx.exifinterface:exifinterface:1.4.2"
     implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.8.7"
     implementation "androidx.activity:activity-compose:1.10.1"
 

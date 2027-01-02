@@ -1,5 +1,6 @@
 package com.lookbook.app.ai
 
+import androidx.core.graphics.scale
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
@@ -116,7 +117,7 @@ object ImageTagger {
         val h = safeBmp.height.coerceAtLeast(1)
         val aspect = h.toFloat() / w.toFloat() // >1 = tall garment photo
 
-        val small = Bitmap.createScaledBitmap(safeBmp, LITE_INPUT_SIZE, LITE_INPUT_SIZE, true)
+        val small = safeBmp.scale(LITE_INPUT_SIZE, LITE_INPUT_SIZE, true)
         val pixels32 = IntArray(LITE_INPUT_SIZE * LITE_INPUT_SIZE)
         small.getPixels(pixels32, 0, LITE_INPUT_SIZE, 0, 0, LITE_INPUT_SIZE, LITE_INPUT_SIZE)
         if (small !== safeBmp && !small.isRecycled) small.recycle()
@@ -147,7 +148,7 @@ object ImageTagger {
         val (colour, colourConf) = bucketColour(r, g, b)
 
         // Pattern grid (48px) — pure pixel logic, unit-testable via detectPattern().
-        val grid = Bitmap.createScaledBitmap(safeBmp, 48, 48, true)
+        val grid = safeBmp.scale(48, 48, true)
         val gridPixels = IntArray(48 * 48)
         grid.getPixels(gridPixels, 0, 48, 0, 0, 48, 48)
         if (grid !== safeBmp && !grid.isRecycled) grid.recycle()
@@ -704,7 +705,7 @@ object ImageTagger {
     /** Centre-average face colour from a selfie bitmap → (label, hex). */
     fun estimateFaceColour(bitmap: Bitmap?): Pair<String, String> {
         if (bitmap == null) return "Not scanned" to ""
-        val small = Bitmap.createScaledBitmap(bitmap, 32, 32, true)
+        val small = bitmap.scale(32, 32, true)
         val pixels = IntArray(32 * 32)
         small.getPixels(pixels, 0, 32, 0, 0, 32, 32)
         var rSum = 0L

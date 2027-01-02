@@ -1,7 +1,8 @@
 package com.lookbook.app.ui.screens
 
+import androidx.core.graphics.toColorInt
+import androidx.core.net.toUri
 import android.graphics.Bitmap
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -684,7 +685,7 @@ private fun StudioPreviewBanner(
 
 private fun String.toHomeColor(): Color {
     return try {
-        val c = android.graphics.Color.parseColor(this)
+        val c = this.toColorInt()
         Color(c)
     } catch (e: Exception) {
         Color.Gray
@@ -813,7 +814,7 @@ private fun StoreImage(item: ClothingItem) {
     }
     var decoded by remember(resolvedUri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(resolvedUri) {
-        decoded = ImageDecoder.decodeNormalizedBitmap(context, Uri.parse(resolvedUri), maxDim = 512)
+        decoded = ImageDecoder.decodeNormalizedBitmap(context, resolvedUri.toUri(), maxDim = 512)
     }
     val bmp = decoded
     if (bmp != null) {

@@ -1,4 +1,0 @@
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/brand_green"/>
-    <foreground android:drawable="@drawable/wardrobe_mark"/>
-</adaptive-icon>

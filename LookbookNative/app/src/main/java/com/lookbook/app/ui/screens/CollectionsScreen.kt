@@ -1,7 +1,7 @@
 package com.lookbook.app.ui.screens
 
+import androidx.core.net.toUri
 import android.graphics.Bitmap
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -136,7 +136,7 @@ fun CollectionsScreen(onApprove: () -> Unit = {}, onCancel: () -> Unit = {}) {
     LaunchedEffect(pendingUri, pendingBitmap, pendingDrafts.size) {
         if (pendingDrafts.isEmpty() && drafts.size == 1 && drafts.first().isolatedBitmap == null) {
             val baseBmp = pendingBitmap ?: pendingUri?.let {
-                ImageDecoder.decodeNormalizedBitmap(context, Uri.parse(it), maxDim = 512)
+                ImageDecoder.decodeNormalizedBitmap(context, it.toUri(), maxDim = 512)
             }
             if (baseBmp != null) {
                 val cutout = withContext(Dispatchers.Default) {

@@ -1,8 +1,8 @@
 package com.lookbook.app.ui.components
 
+import androidx.core.net.toUri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -88,8 +88,8 @@ private val StudioCanvasDark = Color(0xFF252522)
 @Composable
 fun FlatLayOutfitBoard(
     items: List<ClothingItem>,
-    wardrobe: List<ClothingItem> = emptyList(),
     modifier: Modifier = Modifier,
+    wardrobe: List<ClothingItem> = emptyList(),
     boardHeight: Dp = 260.dp,
     interactive: Boolean = true,
     compact: Boolean = false,
@@ -113,8 +113,8 @@ fun FlatLayOutfitBoard(
 @Composable
 fun FlatLayOutfitBoard(
     outfit: VirtualTryOnOutfit,
-    wardrobe: List<ClothingItem> = emptyList(),
     modifier: Modifier = Modifier,
+    wardrobe: List<ClothingItem> = emptyList(),
     boardHeight: Dp = 260.dp,
     interactive: Boolean = true,
     compact: Boolean = false,
@@ -620,7 +620,7 @@ fun FlatLayGarmentImage(
     if (resolvedUrl != null) {
         val cutout by produceState<Bitmap?>(initialValue = FlatLayBitmapProcessor.getCached("uri:${item.id}:$resolvedUrl"), item.id, resolvedUrl) {
             value = withContext(Dispatchers.Default) {
-                val decoded = ImageDecoder.decodeNormalizedBitmap(context, Uri.parse(resolvedUrl), maxDim = 480)
+                val decoded = ImageDecoder.decodeNormalizedBitmap(context, resolvedUrl.toUri(), maxDim = 480)
                 decoded?.let {
                     FlatLayBitmapProcessor.extractCutoutCached("uri:${item.id}:$resolvedUrl", it, maxDim = 480)
                 }
