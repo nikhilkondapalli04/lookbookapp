@@ -28,6 +28,9 @@ android {
         def configuredBackendUrl = (project.findProperty("backendBaseUrl")
             ?: localProps.getProperty("LOOKBOOK_BACKEND_URL")
             ?: "https://lookbook-eight-indol.vercel.app/").toString().trim()
+        if (!configuredBackendUrl.startsWith("https://")) {
+            throw new GradleException("Lookbook requires an HTTPS backend URL")
+        }
         if (!configuredBackendUrl.endsWith("/")) {
             configuredBackendUrl = configuredBackendUrl + "/"
         }
@@ -36,7 +39,7 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled = false
+            minifyEnabled = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

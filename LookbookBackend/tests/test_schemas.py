@@ -50,3 +50,15 @@ def test_worn_log_and_score_breakdown():
 
     with pytest.raises(ValidationError):
         ScoreBreakdownSchema(completeness=45, colour=20, formality=25, vibe=15)
+
+
+def test_temporary_previews_cannot_be_saved():
+    import pytest
+    from pydantic import ValidationError
+    from app.schemas.models import WardrobeItemCreate, WardrobeItemUpdate
+
+    for url in ("/media/files/preview.png", "https://example.com/media/files/preview.png"):
+        with pytest.raises(ValidationError, match="permanent storage"):
+            WardrobeItemCreate(name="Shirt", category="TOPS", colour="WHITE", image_url=url)
+        with pytest.raises(ValidationError, match="permanent storage"):
+            WardrobeItemUpdate(image_url=url)

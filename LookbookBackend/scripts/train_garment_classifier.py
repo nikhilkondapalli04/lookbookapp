@@ -777,6 +777,11 @@ def main() -> None:
 
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
     torch.save(model.state_dict(), MODEL_OUT_PATH)
+    # Keep the CPU-only deployment archive in sync with the trained heads.
+    np.savez_compressed(
+        MODEL_OUT_PATH.with_suffix(".npz"),
+        **{k: v.detach().cpu().numpy() for k, v in model.state_dict().items() if v.ndim},
+    )
     meta = {
         "version": 1,
         "backbone": "mobilenet_v3_small",

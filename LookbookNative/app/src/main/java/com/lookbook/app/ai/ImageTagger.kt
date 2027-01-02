@@ -171,7 +171,7 @@ object ImageTagger {
             else -> gateReasonRaw
         }
         val (baseCategory, baseCatConf) = suggestCategory(colour, pattern, aspect)
-        val (category, catConf) = if (wearable && accessoryMatch && baseCategory == Category.UNKNOWN) {
+        val (category, catConf) = if (wearable && accessoryMatch && accessoryConf >= 0.65f) {
             Category.ACCESSORIES to accessoryConf
         } else {
             baseCategory to baseCatConf
@@ -757,7 +757,7 @@ object ImageTagger {
         var borderG = 0L
         var borderB = 0L
         var borderCount = 0
-        val margin = max(1, min(w, h) / 12)
+        val margin = max(1, min(w, h) / 24)
         for (y in 0 until h) {
             for (x in 0 until w) {
                 if (x < margin || x >= w - margin || y < margin || y >= h - margin) {
@@ -831,7 +831,7 @@ object ImageTagger {
         }
 
         val coverage = fgCount.toFloat() / (w * h).toFloat()
-        if (fgCount == 0 || coverage !in 0.06f..0.48f || maxX <= minX || maxY <= minY) {
+        if (fgCount == 0 || coverage !in 0.06f..0.78f || maxX <= minX || maxY <= minY) {
             return false to 0f
         }
         val avgContrast = fgContrastSum / fgCount.toFloat()
@@ -859,15 +859,37 @@ object ImageTagger {
         val symmetry = if (symSamples > 0) symMatches.toFloat() / symSamples.toFloat() else 0f
         val normEdge = edgeSum / (w * h * 255f)
 
-        // Watch / vertical strap+dial profile OR wide horizontal sunglasses/belt profile.
-        val isWatchLike = boxAspect in 1.25f..3.6f && boxFill in 0.25f..0.76f &&
+        // The 48x48 grid stretches portrait photos. Check strap widths relative
+        // to the dial instead of treating any tall, symmetric dress as a watch.
+        val widths = IntArray(boxH.toInt()) { row ->
+            (minX..maxX).count { x -> fgMask[(minY + row) * w + x] }
+        }
+        val quarter = max(1, widths.size / 4)
+        val dial = widths.slice(quarter until widths.size - quarter).average()
+        val upperStrap = widths.take(quarter).average()
+        val lowerStrap = widths.takeLast(quarter).average()
+        val isWatchLike = boxAspect in 0.75f..3.6f && boxFill in 0.30f..0.86f &&
+            boxH >= h * 0.42f && symmetry >= 0.72f &&
+            min(upperStrap, lowerStrap) >= 0.8 * max(upperStrap, lowerStrap) &&
             abs(centerX - w * 0.5f) < w * 0.22f && abs(centerY - h * 0.5f) < h * 0.22f &&
-            symmetry >= 0.72f
-        val isWideAccessory = boxAspect in 0.22f..0.58f && boxFill in 0.25f..0.78f &&
-            symmetry >= 0.70f
-        val isCompactHandbag = boxAspect in 0.65f..1.25f && coverage < 0.36f &&
-            symmetry >= 0.78f && normEdge > 0.025f
+            widths.take(quarter).sorted()[quarter / 2] <= dial * 0.76 &&
+            widths.takeLast(quarter).sorted()[quarter / 2] <= dial * 0.76
 
+        val isWideAccessory = boxAspect in 0.22f..0.58f && boxFill in 0.25f..0.78f &&
+            boxW >= w * 0.40f && (symmetry >= 0.70f ||
+            (symmetry >= 0.60f && cleanBorderFraction >= 0.97f && boxAspect <= 0.45f))
+
+        fun bandFill(top: Float, bottom: Float, inset: Float): Float {
+            val rows = (minY + (boxH * top).toInt()) until (minY + (boxH * bottom).toInt())
+            val pad = (boxW * inset).toInt()
+            val cols = (minX + pad)..(maxX - pad)
+            val count = rows.sumOf { y -> cols.count { x -> fgMask[y * w + x] } }
+            return count.toFloat() / max(1, rows.count() * cols.count())
+        }
+        val isCompactHandbag = boxAspect in 0.65f..1.55f && boxH >= h * 0.35f &&
+            symmetry >= 0.74f && normEdge > 0.025f &&
+            widths.take(widths.size / 3).average() < boxW * 0.28 &&
+            bandFill(0f, 0.32f, 0.28f) <= 0.72f && bandFill(0.42f, 1f, 0.12f) >= 0.75f
         return if (isWatchLike || isWideAccessory || isCompactHandbag) {
             val score = (0.55f + 0.25f * symmetry + 0.20f * cleanBorderFraction).coerceIn(0.65f, 0.90f)
             true to score

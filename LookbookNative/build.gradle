@@ -16,6 +16,12 @@ buildscript {
 // NOTE: repos are declared in settings.gradle (FAIL_ON_PROJECT_REPOS),
 // so do NOT add an allprojects { repositories } block here.
 
+// On Windows a previous lint worker can still hold app/build open.
+// Select a separate output tree before the Android plugin is applied.
+if (providers.gradleProperty("isolatedBuild").orNull == "true") {
+    project(":app").layout.buildDirectory.set(layout.projectDirectory.dir("build/isolated-app"))
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }

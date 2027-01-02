@@ -1,18 +1,22 @@
+from __future__ import annotations
+
 import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import firebase_admin
-from anthropic import Anthropic
 from firebase_admin import credentials as fb_credentials
 from imagekitio import ImageKit
-from openai import OpenAI
 from supabase import Client as SupabaseClient
 from supabase import create_client
 
 from app.core.config import Settings
+
+if TYPE_CHECKING:
+    from anthropic import Anthropic
+    from openai import OpenAI
 
 logger = logging.getLogger("lookbook.clients")
 
@@ -39,7 +43,7 @@ def _init_firebase(cred_path: str, cred_json: str = "") -> bool:
             firebase_admin.initialize_app(fb_credentials.Certificate(info))
             return True
         except Exception as exc:
-            logger.warning("Failed to parse FIREBASE_CREDENTIALS_JSON: %s", exc)
+            logger.warning("Failed to parse FIREBASE_CREDENTIALS_JSON: %s", type(exc).__name__)
             return False
     if not cred_path:
         return False
@@ -81,8 +85,8 @@ def init_clients(settings: Settings) -> ServiceClients:
         clients.supabase = _init_supabase(settings.supabase_url, settings.supabase_service_role_key)
         clients.status["supabase"] = "ready" if clients.supabase else "not_configured"
     except Exception as exc:
-        logger.warning("Supabase init failed: %s", exc)
-        clients.status["supabase"] = f"error: {exc}"
+        logger.warning("Supabase init failed: %s", type(exc).__name__)
+        clients.status["supabase"] = "error"
 
     try:
         clients.imagekit = _init_imagekit(
@@ -92,15 +96,19 @@ def init_clients(settings: Settings) -> ServiceClients:
         )
         clients.status["imagekit"] = "ready" if clients.imagekit else "not_configured"
     except Exception as exc:
-        logger.warning("ImageKit init failed: %s", exc)
-        clients.status["imagekit"] = f"error: {exc}"
+        logger.warning("ImageKit init failed: %s", type(exc).__name__)
+        clients.status["imagekit"] = "error"
 
     if settings.openai_api_key:
+        from openai import OpenAI
+
         kwargs = {"api_key": settings.openai_api_key}
         if settings.openai_base_url:
             kwargs["base_url"] = settings.openai_base_url
         clients.openai = OpenAI(**kwargs)
     if settings.anthropic_api_key:
+        from anthropic import Anthropic
+
         clients.anthropic = Anthropic(api_key=settings.anthropic_api_key)
     if settings.gemini_api_key:
         clients.gemini_api_key = settings.gemini_api_key

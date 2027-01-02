@@ -575,7 +575,44 @@ internal fun ProfileScreenContent(
         HorizontalDivider()
         Spacer(Modifier.height(16.dp))
 
+        var allowAi by remember(profile.email) { mutableStateOf(AuthSession.aiAllowed()) }
+        var confirmDelete by remember { mutableStateOf(false) }
+        var deleting by remember { mutableStateOf(false) }
+        var deletionError by remember { mutableStateOf<String?>(null) }
+        Text("Privacy", style = MaterialTheme.typography.titleMedium)
+        Text("Standard photo analysis uses Lookbook servers. Optional AI sends garment photos to Gemini and style, wardrobe details, recent item IDs and notes to Gemini, OpenAI or Anthropic for suggestions. Leave off to use standard processing.")
+        androidx.compose.material3.TextButton(onClick = {
+            AuthSession.setAiAllowed(!allowAi)
+            allowAi = AuthSession.aiAllowed()
+        }) { Text(if (allowAi) "Turn off optional AI" else "Allow optional AI sharing") }
+        PrivacyLink()
+        androidx.compose.material3.TextButton(enabled = !deleting, onClick = { confirmDelete = true }) {
+            Text(if (deleting) "Deleting…" else "Delete account", color = MaterialTheme.colorScheme.error)
+        }
+        deletionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (confirmDelete) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text("Delete your Lookbook account?") },
+                text = { Text("This permanently deletes your profile, cloud wardrobe, uploaded media, worn history and local items on this device. This cannot be undone.") },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        confirmDelete = false
+                        deleting = true
+                        scope.launch {
+                            deletionError = com.lookbook.app.data.BackendRepository.deleteAccount(profile.email)
+                            deleting = false
+                            if (deletionError == null) onSignOut()
+                        }
+                    }) { Text("Permanently delete") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+                }
+            )
+        }
         OutlinedButton(
+            enabled = !deleting,
             onClick = onSignOut,
             modifier = Modifier
                 .fillMaxWidth()

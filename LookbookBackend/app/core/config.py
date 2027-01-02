@@ -13,6 +13,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    support_email: str = "nikhilkondapalli31@gmail.com"
     app_env: str = "development"
 
     # Firebase Admin (file path locally, or raw JSON string in Vercel env vars)

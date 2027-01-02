@@ -431,9 +431,6 @@ def _build_prompt(
     payload = {
         "user": {
             "style": user.get("style"),
-            "face_color_label": user.get("face_color_label"),
-            "height_cm": user.get("height_cm"),
-            "weight_kg": user.get("weight_kg"),
         },
         "occasion": occasion.value,
         "vibe": vibe.value if vibe else None,

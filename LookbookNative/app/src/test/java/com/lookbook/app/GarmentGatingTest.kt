@@ -23,6 +23,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GarmentGatingTest {
+    @Test
+    fun studioAccessoryDetectionMatchesSingleItemFixtures() {
+        // Regenerate with java LookbookNative/tools/AccessoryFixtures.java from the repo root.
+        val resource = requireNotNull(javaClass.getResourceAsStream("/accessory-grids.bin"))
+        java.io.DataInputStream(resource.buffered()).use { input ->
+            val count = input.readInt()
+            assertTrue("Expected at least 18 studio photos", count >= 18)
+            var accessories = 0
+            repeat(count) {
+                val name = input.readUTF()
+                val expected = input.readBoolean()
+                if (expected) accessories++
+                val pixels = IntArray(48 * 48) { input.readInt() }
+                assertEquals(name, expected, ImageTagger.classifyAccessoryHeuristic(pixels, 48, 48).first)
+            }
+            assertTrue("Missing positive fixtures", accessories >= 5)
+            assertTrue("Missing negative fixtures", count - accessories >= 13)
+            assertEquals("Unexpected trailing fixture data", -1, input.read())
+        }
+    }
 
     private fun solidPixels(w: Int, h: Int, r: Int, g: Int, b: Int): IntArray {
         val argb = (0xFF shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)

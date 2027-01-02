@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
 from supabase import Client as SupabaseClient
 
@@ -37,6 +37,7 @@ class RecommendationResponse(BaseModel):
 @router.post("", response_model=RecommendationResponse)
 def get_recommendations(
     payload: RecommendationRequest,
+    ai_consent: bool = Header(False, alias="X-AI-Consent"),
     user: dict = Depends(get_current_user_record),
     supabase: SupabaseClient = Depends(get_supabase),
     clients: ServiceClients = Depends(get_clients),
@@ -64,7 +65,7 @@ def get_recommendations(
         occasion=payload.occasion,
         vibe=payload.vibe,
         max_results=payload.max_results,
-        clients=clients,
+        clients=clients if ai_consent else ServiceClients(),
         settings=get_settings(),
         weather=payload.weather,
         preferred_palette=payload.preferred_palette,

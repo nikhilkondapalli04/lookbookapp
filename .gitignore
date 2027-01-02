@@ -19,3 +19,17 @@ LookbookNative/build/
 LookbookNative/app/build/
 *.apk
 *.aab
+
+# Generated files and local previews
+.ppt-review/
+LookbookBackend/data/processed_media/
+LookbookNative/.pytest_cache/
+
+# Android upload keys, release credentials and packaging output
+*.keystore
+*.jks
+*.p12
+key.properties
+keystore.properties
+signing.properties
+LookbookNative/app/release/

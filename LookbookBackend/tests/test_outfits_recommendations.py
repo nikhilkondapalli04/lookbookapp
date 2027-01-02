@@ -29,6 +29,10 @@ class FakeTable:
         self._filters[col] = val
         return self
 
+    def in_(self, column, values):
+        self._rows = [row for row in self._rows if row[column] in values]
+        return self
+
     def order(self, *_args, **_kwargs):
         return self
 
@@ -124,7 +128,7 @@ def test_worn_history_log_and_fetch():
     )
     app.dependency_overrides[get_supabase] = lambda: fake_db
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             res_post = client.post(
                 "/outfits/log-worn",
                 json={
@@ -170,7 +174,7 @@ def test_recommendations_ai_and_fallback(monkeypatch):
         firebase_ready=True, supabase=fake_db, openai=fake_ai
     )
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             res_ai = client.post("/recommendations", json={"occasion": "WORK", "vibe": "SMART"})
             assert res_ai.status_code == 200
             body = res_ai.json()

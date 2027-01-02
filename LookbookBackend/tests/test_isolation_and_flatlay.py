@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from torchvision import datasets
+from cifar_samples import CifarSamples
 
 from app.api.media import MAX_UPLOAD_BYTES, get_imagekit
 from app.core.auth import FirebaseIdentity, get_clients, get_supabase, verify_firebase_token
@@ -38,7 +38,7 @@ class FakeTable:
         self._op = "select"
         return self
 
-    def insert(self, row: dict):
+    def insert(self, row: dict | list[dict]):
         self._op = "insert"
         self._payload = row
         return self
@@ -64,14 +64,15 @@ class FakeTable:
 
     def execute(self):
         if self._op == "insert":
-            if self._raise_23514 and self._payload.get("category") == "ACCESSORIES":
+            rows = self._payload if isinstance(self._payload, list) else [self._payload]
+            if self._raise_23514 and any(r.get("category") == "ACCESSORIES" for r in rows):
                 raise RuntimeError(
                     'new row for relation "wardrobe_items" violates check constraint '
                     '"wardrobe_items_category_check" (SQLSTATE 23514)'
                 )
-            new_row = {"id": f"item-{len(self._rows) + 1}", **self._payload}
-            self._rows.append(new_row)
-            return SimpleNamespace(data=[new_row])
+            created = [{"id": f"item-{len(self._rows) + i}", **r} for i, r in enumerate(rows, 1)]
+            self._rows.extend(created)
+            return SimpleNamespace(data=created)
         if self._op == "select":
             matches = [
                 r for r in self._rows
@@ -135,9 +136,12 @@ class FakeImageKit:
         self.uploaded_payloads.append((file_name, base64.b64decode(file)))
         idx = len(self.uploaded_files)
         return SimpleNamespace(
-            url=f"https://ik.imagekit.io/demo/{file_name}",
+            url=f"https://ik.imagekit.io/demo/lookbook/fb-1/{file_name}",
             file_id=f"ik-iso-{idx}",
         )
+
+    def get_file_details(self, file_id: str):
+        return SimpleNamespace(file_id=file_id, file_path=f"/lookbook/fb-1/isolated/{file_id}.png")
 
     def delete_file(self, file_id: str):
         self.deleted_file_ids.append(file_id)
@@ -210,7 +214,7 @@ def test_isolate_and_classify_single_items_all_6_categories_and_png_serving(tmp_
         hits_by_cat: dict[str, int] = {}
         totals_by_cat: dict[str, int] = {}
 
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             for sample in singles:
                 exp_cat = sample["expected_category"]
                 totals_by_cat[exp_cat] = totals_by_cat.get(exp_cat, 0) + 1
@@ -271,7 +275,7 @@ def test_isolate_and_classify_multi_item_flatlay_and_full_outfits(tmp_path, monk
     )
 
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             for fl in flatlays:
                 raw = (BACKEND_ROOT / fl["rel_path"]).read_bytes()
                 res = client.post(
@@ -323,7 +327,7 @@ def test_isolation_gating_rejects_blank_noise_corrupt_traversal_and_cifar_negati
     )
 
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             # Blank / uniform / random noise -> 200 is_wearable=False
             rng = np.random.default_rng(77)
             for name, img in [
@@ -362,8 +366,8 @@ def test_isolation_gating_rejects_blank_noise_corrupt_traversal_and_cifar_negati
 
             # Real CIFAR-10 / CIFAR-100 household negatives (including clock, cup, table, lamp, telephone)
             if CIFAR10_DIR.exists() and CIFAR100_DIR.exists():
-                c10 = datasets.CIFAR10(root=str(CIFAR10_DIR), train=False, download=False)
-                c100 = datasets.CIFAR100(root=str(CIFAR100_DIR), train=False, download=False)
+                c10 = CifarSamples(CIFAR10_DIR, 10)
+                c100 = CifarSamples(CIFAR100_DIR, 100)
                 target_classes = {"clock", "cup", "table", "lamp", "telephone", "bowl", "keyboard"}
                 c100_idxs = [
                     i for i, lbl in enumerate(c100.targets)
@@ -420,7 +424,7 @@ def test_gemini_bbox_validation_fallback_and_rejection_supremacy(tmp_path, monke
             "post",
             lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("Gemini 504 timeout")),
         )
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             res_fb = client.post(
                 "/media/isolate-and-classify",
                 files={"file": ("flatlay.jpg", flatlay_bytes, "image/jpeg")},
@@ -481,7 +485,7 @@ def test_wardrobe_batch_by_category_auto_save_and_constraint_guard(tmp_path, mon
     flatlay_bytes = (BACKEND_ROOT / flatlay["rel_path"]).read_bytes()
 
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             # 1. Batch save with ACCESSORIES + TOPS
             res_batch = client.post(
                 "/wardrobe/batch",
@@ -494,7 +498,7 @@ def test_wardrobe_batch_by_category_auto_save_and_constraint_guard(tmp_path, mon
                             "pattern": "SOLID",
                             "formality": "SMART_CASUAL",
                             "vibes": ["MINIMALIST", "SMART"],
-                            "image_url": "/media/files/iso_shirt.png",
+                            "image_url": "https://ik.imagekit.io/demo/lookbook/fb-1/iso_shirt.png",
                         },
                         {
                             "name": "Silver Chrono Watch",
@@ -503,7 +507,7 @@ def test_wardrobe_batch_by_category_auto_save_and_constraint_guard(tmp_path, mon
                             "pattern": "SOLID",
                             "formality": "SMART_CASUAL",
                             "vibes": ["SMART"],
-                            "image_url": "/media/files/iso_watch.png",
+                            "image_url": "https://ik.imagekit.io/demo/lookbook/fb-1/iso_watch.png",
                         },
                     ]
                 },
@@ -567,7 +571,7 @@ def test_wardrobe_batch_by_category_auto_save_and_constraint_guard(tmp_path, mon
         app.dependency_overrides[get_clients] = lambda: ServiceClients(
             firebase_ready=True, supabase=unmigrated_db, imagekit=fake_ik
         )
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             r_23514 = client.post(
                 "/wardrobe",
                 json={
@@ -698,7 +702,7 @@ def test_tailored_recommendations_react_to_inputs_and_respect_score_bounds():
     )
 
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             # 1. Cold + Layered + Earth Tones + Accessories enabled
             res_cold = client.post(
                 "/recommendations",
@@ -793,7 +797,7 @@ def test_isolated_rgba_cutouts_upload_to_imagekit_and_batch_save_end_to_end(tmp_
     app.dependency_overrides[get_imagekit] = lambda: fake_ik
 
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             batch_items: list[dict] = []
             for idx, sample in enumerate(wanted_samples):
                 raw = (BACKEND_ROOT / sample["rel_path"]).read_bytes()
@@ -818,12 +822,14 @@ def test_isolated_rgba_cutouts_upload_to_imagekit_and_batch_save_end_to_end(tmp_
                 )
                 assert up_res.status_code == 200, f"{sample['id']} upload rejected: {up_res.text}"
                 up_body = up_res.json()
-                assert up_body["image_url"].startswith("https://ik.imagekit.io/demo/")
+                assert up_body["image_url"].startswith("https://ik.imagekit.io/demo/lookbook/fb-1/")
                 assert up_body["imagekit_file_id"].startswith("ik-iso-")
 
                 sent_name, sent_bytes = fake_ik.uploaded_payloads[-1]
-                assert sent_name == up_name
-                assert sent_bytes == android_png
+                assert sent_name == "garment.png"
+                with Image.open(io.BytesIO(android_png)) as original, Image.open(io.BytesIO(sent_bytes)) as cleaned:
+                    assert original.tobytes() == cleaned.tobytes()
+                    assert not cleaned.getexif()
                 with Image.open(io.BytesIO(sent_bytes)) as uploaded_im:
                     assert uploaded_im.mode == "RGBA"
 
@@ -874,7 +880,7 @@ def test_isolated_rgba_cutouts_upload_to_imagekit_and_batch_save_end_to_end(tmp_
                 == 422
             )
             if CIFAR10_DIR.exists() and CIFAR100_DIR.exists():
-                c100 = datasets.CIFAR100(root=str(CIFAR100_DIR), train=False, download=False)
+                c100 = CifarSamples(CIFAR100_DIR, 100)
                 clock_idx = next(i for i, lbl in enumerate(c100.targets) if c100.classes[int(lbl)] == "clock")
                 cup_idx = next(i for i, lbl in enumerate(c100.targets) if c100.classes[int(lbl)] == "cup")
                 for neg_idx, label in [(clock_idx, "clock"), (cup_idx, "cup")]:
@@ -970,7 +976,7 @@ def test_live_gemini_isolation_smoke():
         uid="fb-live", email="live@example.com"
     )
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             res = client.post(
                 "/media/isolate-and-classify",
                 files={"file": ("flatlay.jpg", raw, "image/jpeg")},

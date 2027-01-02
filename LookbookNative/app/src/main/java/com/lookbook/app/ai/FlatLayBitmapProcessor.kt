@@ -21,8 +21,11 @@ import kotlin.math.sqrt
  */
 object FlatLayBitmapProcessor {
 
-    private const val MAX_CACHE_ENTRIES = 36
-    private val cutoutCache = object : LruCache<String, Bitmap>(MAX_CACHE_ENTRIES) {}
+    private val cacheBudget = minOf(16L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 12).toInt()
+    private val cutoutCache = object : LruCache<String, Bitmap>(cacheBudget) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+    fun clearCache() = cutoutCache.evictAll()
 
     data class CutoutResult(
         val pixels: IntArray,

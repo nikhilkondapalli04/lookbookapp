@@ -95,10 +95,15 @@ fun CollectionsScreen(onApprove: () -> Unit = {}, onCancel: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
+    androidx.activity.compose.BackHandler { PendingUpload.clear(); onCancel() }
+    val clientIds = remember { mutableMapOf<String, String>() }
     val hasLegacyUpload = (pendingUri != null || pendingBitmap != null) && auto != null
     if (pendingDrafts.isEmpty() && !hasLegacyUpload) {
         // No upload in progress — demo fallback (original static review).
-        LegacyReview(onApprove = onApprove, onCancel = onCancel)
+        Column(Modifier.fillMaxSize().padding(24.dp)) {
+            Text("Your photo review is no longer available. Select the photo again.")
+            OutlinedButton(onClick = onCancel) { Text("Back to wardrobe") }
+        }
         return
     }
 
@@ -405,7 +410,8 @@ fun CollectionsScreen(onApprove: () -> Unit = {}, onCancel: () -> Unit = {}) {
                     saving = true
                     errorMessage = null
                     scope.launch {
-                        when (val outcome = BackendRepository.saveBatchItemsOutcome(includedDrafts)) {
+                        includedDrafts.forEach { clientIds.getOrPut(it.tempId) { java.util.UUID.randomUUID().toString() } }
+                        when (val outcome = BackendRepository.saveBatchItemsOutcome(includedDrafts, clientIds)) {
                             is BatchSaveOutcome.Rejected -> {
                                 saving = false
                                 errorMessage = outcome.message
@@ -443,23 +449,32 @@ fun CollectionsScreen(onApprove: () -> Unit = {}, onCancel: () -> Unit = {}) {
                                         return@launch
                                     }
                                 }
-                                val now = System.currentTimeMillis()
-                                val localItems = includedDrafts.mapIndexed { idx, draft ->
-                                    val localId = "$now-$idx"
-                                    val bmp = draft.isolatedBitmap ?: pendingBitmap
-                                    if (bmp != null) {
-                                        ImageCache.put(localId, bmp)
+                                val localItems = try {
+                                    withContext(Dispatchers.IO) {
+                                        includedDrafts.map { draft ->
+                                            val localId = "offline-" + clientIds.getValue(draft.tempId)
+                                            val bmp = draft.isolatedBitmap ?: pendingBitmap
+                                            if (bmp != null) {
+                                                ImageCache.put(localId, bmp)
+                                            }
+                                            ClothingItem(
+                                                id = localId,
+                                                name = draft.suggestedName.trim(),
+                                                category = draft.category,
+                                                colour = draft.colour,
+                                                pattern = if (draft.pattern == Pattern.UNKNOWN) Pattern.SOLID else draft.pattern,
+                                                formality = draft.formality,
+                                                vibes = draft.vibes.ifEmpty { setOf(Vibe.MINIMALIST) },
+                                                imageUri = com.lookbook.app.data.persistOfflinePhoto(context, localId, bmp, pendingUri?.toString())
+                                            )
+                                        }
                                     }
-                                    ClothingItem(
-                                        id = localId,
-                                        name = draft.suggestedName.trim(),
-                                        category = draft.category,
-                                        colour = draft.colour,
-                                        pattern = if (draft.pattern == Pattern.UNKNOWN) Pattern.SOLID else draft.pattern,
-                                        formality = draft.formality,
-                                        vibes = draft.vibes.ifEmpty { setOf(Vibe.MINIMALIST) },
-                                        imageUri = draft.isolatedImageUrl ?: pendingUri
-                                    )
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    saving = false
+                                    errorMessage = "Could not save photos on this device. Check available storage and retry."
+                                    return@launch
                                 }
                                 WardrobeStore.addAll(localItems)
                                 saving = false
@@ -496,6 +511,8 @@ fun CollectionsScreen(onApprove: () -> Unit = {}, onCancel: () -> Unit = {}) {
                 enabled = !saving
             ) { Text("Discard") }
         }
+        Text("Saved photos sync to your account when Lookbook is open and online.",
+            style = MaterialTheme.typography.bodySmall)
         if (!canSave) {
             Spacer(Modifier.height(8.dp))
             Text(

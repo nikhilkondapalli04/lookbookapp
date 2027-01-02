@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import media, outfits, recommendations, users, wardrobe
+from app.api import media, outfits, privacy, recommendations, users, wardrobe
 from app.core.clients import ServiceClients, init_clients
 from app.core.config import get_settings
 
@@ -21,6 +21,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.include_router(privacy.router)
 app.include_router(users.router)
 app.include_router(media.router)
 app.include_router(wardrobe.router)

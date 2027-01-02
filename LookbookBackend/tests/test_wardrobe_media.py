@@ -23,7 +23,7 @@ class FakeTable:
         self._op = "select"
         return self
 
-    def insert(self, row: dict):
+    def insert(self, row: dict | list[dict]):
         self._op = "insert"
         self._payload = row
         return self
@@ -49,9 +49,10 @@ class FakeTable:
 
     def execute(self):
         if self._op == "insert":
-            new_row = {"id": f"item-{len(self._rows) + 1}", **self._payload}
-            self._rows.append(new_row)
-            return SimpleNamespace(data=[new_row])
+            rows = self._payload if isinstance(self._payload, list) else [self._payload]
+            created = [{"id": f"item-{len(self._rows) + i}", **r} for i, r in enumerate(rows, 1)]
+            self._rows.extend(created)
+            return SimpleNamespace(data=created)
         if self._op == "select":
             matches = [
                 r for r in self._rows
@@ -123,7 +124,10 @@ class FakeImageKit:
 
     def upload_file(self, file: str, file_name: str, options=None):
         self.uploaded_files.append(file_name)
-        return SimpleNamespace(url=f"https://ik.imagekit.io/demo/{file_name}", file_id="ik-new-1")
+        return SimpleNamespace(url=f"https://ik.imagekit.io/demo/lookbook/fb-1/{file_name}", file_id="ik-new-1")
+
+    def get_file_details(self, file_id: str):
+        return SimpleNamespace(file_id=file_id, file_path=f"/lookbook/fb-1/isolated/{file_id}.png")
 
     def delete_file(self, file_id: str):
         self.deleted_file_ids.append(file_id)
@@ -142,21 +146,9 @@ def _make_jpeg_bytes(color=(150, 100, 60), size=(96, 96), draw_shirt: bool = Fal
     return buf.getvalue()
 
 
-def test_imagekit_auth_returns_user_folder():
-    fake_ik = FakeImageKit()
-    app.dependency_overrides[verify_firebase_token] = lambda: FirebaseIdentity(
-        uid="fb-1", email="user1@gmail.com"
-    )
-    app.dependency_overrides[get_imagekit] = lambda: fake_ik
-    try:
-        with TestClient(app) as client:
-            res = client.get("/media/imagekit-auth")
-        assert res.status_code == 200
-        body = res.json()
-        assert body["token"] == "tok-123"
-        assert body["folder"] == "/lookbook/fb-1"
-    finally:
-        app.dependency_overrides.clear()
+def test_direct_upload_signatures_are_not_exposed():
+    with TestClient(app) as client:
+        assert client.get("/media/imagekit-auth").status_code == 404
 
 
 def test_wardrobe_crud_isolation_and_imagekit_cleanup():
@@ -171,7 +163,7 @@ def test_wardrobe_crud_isolation_and_imagekit_cleanup():
     )
 
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             # Create item as User 1
             res_create = client.post(
                 "/wardrobe",
@@ -182,7 +174,7 @@ def test_wardrobe_crud_isolation_and_imagekit_cleanup():
                     "pattern": "SOLID",
                     "formality": "SMART_CASUAL",
                     "vibes": ["MINIMALIST", "SMART"],
-                    "image_url": "https://ik.imagekit.io/demo/shirt.jpg",
+                    "image_url": "https://ik.imagekit.io/demo/lookbook/fb-1/shirt.jpg",
                     "imagekit_file_id": "ik-file-99",
                 },
             )
@@ -234,7 +226,7 @@ def test_analyze_garment_rejects_non_wearable(monkeypatch):
     )
     try:
         valid_jpeg = _make_jpeg_bytes(color=(135, 90, 50))
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             res = client.post(
                 "/media/analyze-garment",
                 files={"file": ("table.jpg", valid_jpeg, "image/jpeg")},
@@ -256,7 +248,7 @@ def test_analyze_garment_local_classifier_without_gemini_key():
     )
     try:
         blank_wall = _make_jpeg_bytes(color=(185, 182, 175))
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             res = client.post(
                 "/media/analyze-garment",
                 files={"file": ("wall.jpg", blank_wall, "image/jpeg")},
@@ -305,7 +297,7 @@ def test_analyze_garment_gemini_cannot_override_local_rejection(monkeypatch):
     )
     try:
         valid_jpeg = _make_jpeg_bytes(color=(100, 120, 140))
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             res = client.post(
                 "/media/analyze-garment",
                 files={"file": ("object.jpg", valid_jpeg, "image/jpeg")},
@@ -332,7 +324,7 @@ def test_media_upload_and_analyze_reject_corrupt_and_oversized():
     app.dependency_overrides[get_imagekit] = lambda: fake_ik
     try:
         oversized = b"x" * (MAX_UPLOAD_BYTES + 1)
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             # Corrupt bytes -> 400
             r_corrupt_a = client.post(
                 "/media/analyze-garment",
@@ -396,7 +388,7 @@ def test_media_upload_rejects_non_wearable_422_before_imagekit():
     app.dependency_overrides[get_garment_classifier] = lambda: RejectingClassifier()
     try:
         valid_jpeg = _make_jpeg_bytes(color=(120, 120, 120))
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             res = client.post(
                 "/media/upload",
                 files={"file": ("desk.jpg", valid_jpeg, "image/jpeg")},
@@ -434,15 +426,15 @@ def test_media_upload_accepts_wearable_and_calls_imagekit():
     app.dependency_overrides[get_garment_classifier] = lambda: AcceptingClassifier()
     try:
         valid_jpeg = _make_jpeg_bytes(color=(245, 245, 245), draw_shirt=True)
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             res = client.post(
                 "/media/upload",
                 files={"file": ("dress.jpg", valid_jpeg, "image/jpeg")},
             )
         assert res.status_code == 200
         body = res.json()
-        assert body["image_url"] == "https://ik.imagekit.io/demo/dress.jpg"
-        assert fake_ik.uploaded_files == ["dress.jpg"]
+        assert body["image_url"] == "https://ik.imagekit.io/demo/lookbook/fb-1/garment.jpg"
+        assert fake_ik.uploaded_files == ["garment.jpg"]
     finally:
         app.dependency_overrides.clear()
 
@@ -454,7 +446,7 @@ def test_wardrobe_rejects_unknown_category_with_422():
     )
     app.dependency_overrides[get_supabase] = lambda: fake_db
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
             res = client.post(
                 "/wardrobe",
                 json={
@@ -470,3 +462,95 @@ def test_wardrobe_rejects_unknown_category_with_422():
         assert "UNKNOWN" in res.json()["detail"]
     finally:
         app.dependency_overrides.clear()
+
+
+def test_cleanup_skips_other_user_folder():
+    from app.api.wardrobe import delete_wardrobe_item
+
+    db = FakeSupabase()
+    db.tables["wardrobe_items"].append({"id": "test", "user_id": "u1", "imagekit_file_id": "foreign"})
+    ik = FakeImageKit()
+    ik.get_file_details = lambda file_id: SimpleNamespace(file_id=file_id, file_path="/lookbook/fb-10/photo.png")
+    delete_wardrobe_item("test", db.tables["users"][0], db, ServiceClients(imagekit=ik))
+    assert not ik.deleted_file_ids
+    assert not db.tables["wardrobe_items"]
+
+
+def test_batch_uses_one_insert_and_propagates_failure(monkeypatch):
+    import pytest
+    from app.api.wardrobe import create_wardrobe_batch
+    from app.schemas.models import WardrobeBatchCreate
+
+    calls = []
+
+    def reject(self, rows):
+        calls.append(rows)
+        raise RuntimeError("transaction rejected")
+
+    monkeypatch.setattr(FakeTable, "insert", reject)
+    payload = WardrobeBatchCreate(items=[
+        {"name": name, "category": "TOPS", "colour": "WHITE"} for name in ("One", "Two")
+    ])
+    with pytest.raises(RuntimeError, match="transaction rejected"):
+        create_wardrobe_batch(payload, {"id": "u1"}, FakeSupabase())
+    assert len(calls) == 1
+    assert [row["name"] for row in calls[0]] == ["One", "Two"]
+
+
+def test_auto_save_avoids_partial_rows_when_second_upload_fails(monkeypatch):
+    from app.api import media
+    from app.schemas.models import Formality
+
+    db = FakeSupabase()
+    ik = FakeImageKit()
+    draft = SimpleNamespace(
+        temp_id="one", suggested_name="Shirt", category=Category.TOPS,
+        colour=ColourFamily.WHITE, pattern=Pattern.SOLID, formality=Formality.CASUAL,
+        vibes=[], confidence=0.9, bbox=dict(x1=0, y1=0, x2=1, y2=1),
+        png_bytes=b"fixture", isolated_png_base64=None, has_alpha=True,
+    )
+    monkeypatch.setattr(media, "isolate_and_classify", lambda **_: SimpleNamespace(
+        is_wearable=True, items=[draft, draft], reason="fixture"
+    ))
+    first_upload = ik.upload_file
+
+    def upload(**kwargs):
+        if ik.uploaded_files:
+            raise RuntimeError("CDN unavailable")
+        return first_upload(**kwargs)
+
+    ik.upload_file = upload
+    app.dependency_overrides[verify_firebase_token] = lambda: FirebaseIdentity(uid="fb-1", email="user1@gmail.com")
+    app.dependency_overrides[get_clients] = lambda: ServiceClients(supabase=db, imagekit=ik)
+    app.dependency_overrides[media._resolve_optional_imagekit] = lambda: ik
+    app.dependency_overrides[get_garment_classifier] = lambda: object()
+    try:
+        with TestClient(app, headers={"X-AI-Consent": "true"}) as client:
+            result = client.post("/media/isolate-and-classify?auto_save=true",
+                                 files={"file": ("test.jpg", _make_jpeg_bytes(), "image/jpeg")})
+        assert result.status_code == 503
+        assert len(ik.uploaded_files) == 1
+        assert ik.deleted_file_ids == ["ik-new-1"]
+        assert db.tables["wardrobe_items"] == []
+    finally:
+        app.dependency_overrides.clear()
+
+def test_preview_expiry_and_cleanup(tmp_path, monkeypatch):
+    import os
+    import time
+    from app.services import media_storage as media
+
+    monkeypatch.setattr(media, "get_media_storage_dir", lambda: tmp_path)
+    old = time.time() - media.PREVIEW_TTL_SECONDS - 1
+    expired = tmp_path / "iso_123456789abc.png"
+    unrelated = tmp_path / "iso_archive.png"
+    for path in (expired, unrelated):
+        path.write_bytes(b"old")
+        os.utime(path, (old, old))
+    fresh = media.save_png(b"preview")
+    assert not expired.exists()
+    assert unrelated.read_bytes() == b"old"
+    assert media.load_png(fresh) == b"preview"
+    os.utime(tmp_path / fresh, (old, old))
+    assert media.load_png(fresh) is None
+    assert not (tmp_path / fresh).exists()

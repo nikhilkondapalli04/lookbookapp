@@ -65,7 +65,8 @@ data class WardrobeItemCreateDto(
     val formality: String,
     val vibes: List<String>,
     @SerializedName("image_url") val imageUrl: String? = null,
-    @SerializedName("imagekit_file_id") val imagekitFileId: String? = null
+    @SerializedName("imagekit_file_id") val imagekitFileId: String? = null,
+    @SerializedName("client_id") val clientId: String? = null
 )
 
 data class WardrobeItemDto(
@@ -226,9 +227,14 @@ interface LookbookApi {
         @Header("Authorization") bearer: String
     ): UserProfileDto
 
+    @retrofit2.http.DELETE("users/me")
+    suspend fun deleteMe(@Header("Authorization") bearer: String): retrofit2.Response<Unit>
+
     @GET("wardrobe")
     suspend fun listWardrobe(
-        @Header("Authorization") bearer: String
+        @Header("Authorization") bearer: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int = 100
     ): List<WardrobeItemDto>
 
     @GET("wardrobe/by-category")
@@ -239,7 +245,8 @@ interface LookbookApi {
     @POST("wardrobe")
     suspend fun createWardrobeItem(
         @Header("Authorization") bearer: String,
-        @Body body: WardrobeItemCreateDto
+        @Body body: WardrobeItemCreateDto,
+        @Header("X-Upload-ID") uploadId: String? = null
     ): WardrobeItemDto
 
     @POST("wardrobe/batch")
@@ -289,6 +296,12 @@ interface LookbookApi {
 object BackendRepository {
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .followRedirects(false)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val consent = AuthSession.aiAllowed() && request.header("Authorization") != null
+                chain.proceed(request.newBuilder().header("X-AI-Consent", consent.toString()).build())
+            }
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .writeTimeout(25, TimeUnit.SECONDS)
@@ -340,10 +353,40 @@ object BackendRepository {
         }
     }
 
+    suspend fun deleteAccount(email: String): String? = withContext(Dispatchers.IO) {
+        val user = FirebaseAuth.getInstance().currentUser
+        if (user == null || !email.equals(user.email, true)) return@withContext "Sign in again."
+        try {
+            val token = user.getIdToken(true).await().token ?: return@withContext "Sign in again."
+            val result = api.deleteMe("Bearer $token")
+            when {
+                result.isSuccessful -> {
+                    AuthSession.forgetAccount(email)
+                    null
+                }
+                result.code() in listOf(401, 403) -> "Sign out, sign in again and confirm within five minutes."
+                else -> "Deletion incomplete. Please retry or contact support."
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            "Could not confirm deletion. Check your connection and retry."
+        }
+    }
+
     suspend fun fetchWardrobe(): List<ClothingItem>? = withContext(Dispatchers.IO) {
         val bearer = bearerToken() ?: return@withContext null
         try {
-            api.listWardrobe(bearer).map { it.toDomain() }
+            val items = linkedMapOf<String, ClothingItem>()
+            var offset = 0
+            while (true) {
+                val page = api.listWardrobe(bearer, offset)
+                val before = items.size
+                page.forEach { items[it.id] = it.toDomain() }
+                if (page.size < 100 || before == items.size) break
+                offset += page.size
+            }
+            items.values.toList()
         } catch (_: Exception) {
             null
         }
@@ -516,7 +559,7 @@ object BackendRepository {
             }
         }
 
-    suspend fun saveBatchItemsOutcome(drafts: List<IsolatedGarmentDraft>): BatchSaveOutcome =
+    suspend fun saveBatchItemsOutcome(drafts: List<IsolatedGarmentDraft>, clientIds: Map<String, String> = emptyMap()): BatchSaveOutcome =
         withContext(Dispatchers.IO) {
             val confirmed = drafts.filter { it.included && it.category != Category.UNKNOWN }
             if (confirmed.isEmpty()) {
@@ -547,10 +590,11 @@ object BackendRepository {
                             if (classified.isRejection) {
                                 return@withContext BatchSaveOutcome.Rejected(classified.message)
                             }
-                            // 503 ImageKit not configured or transient media upload fallback: keep local isolated URL.
-                        } catch (_: Exception) {
-                            // Keep existing isolated URL if available.
+                            return@withContext BatchSaveOutcome.NetworkUnavailable(classified.message)
                         }
+                    }
+                    if (finalImageUrl?.contains("/media/files/") == true) {
+                        return@withContext BatchSaveOutcome.NetworkUnavailable("Only a temporary preview is available.")
                     }
                     WardrobeItemCreateDto(
                         name = draft.suggestedName.trim().ifBlank { "${draft.colour.label} ${draft.category.label}" },
@@ -562,6 +606,7 @@ object BackendRepository {
                         formality = draft.formality.name,
                         vibes = draft.vibes.map { it.name }.ifEmpty { listOf(Vibe.MINIMALIST.name) },
                         imageUrl = finalImageUrl,
+                        clientId = clientIds[draft.tempId],
                         imagekitFileId = finalFileId
                     )
                 }
@@ -582,10 +627,15 @@ object BackendRepository {
 
     suspend fun uploadAndCreateItemOutcome(
         item: ClothingItem,
-        bitmap: Bitmap?
+        bitmap: Bitmap?,
+        owner: String? = null
     ): UploadCreateOutcome = withContext(Dispatchers.IO) {
         val bearer = bearerToken()
             ?: return@withContext UploadCreateOutcome.NetworkUnavailable("Offline or local session.")
+        if (owner != null && (!owner.equals(FirebaseAuth.getInstance().currentUser?.email, true) ||
+                owner != AuthSession.currentEmail.value)) {
+            return@withContext UploadCreateOutcome.NetworkUnavailable("Account changed.")
+        }
         try {
             val uploaded = bitmap?.let { bmp ->
                 val jpegBytes = compressNormalizedJpeg(bmp)
@@ -610,7 +660,8 @@ object BackendRepository {
                     vibes = item.vibes.map { it.name },
                     imageUrl = uploaded?.imageUrl ?: item.imageUri?.takeIf { it.startsWith("http") },
                     imagekitFileId = uploaded?.imagekitFileId
-                )
+                ),
+                uploadId = item.id.takeIf { it.startsWith("offline-") }?.removePrefix("offline-")
             )
             UploadCreateOutcome.Success(dto.toDomain())
         } catch (e: HttpException) {

@@ -6,12 +6,13 @@ import re
 
 import httpx
 import numpy as np
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, Header, File, HTTPException, Query, Request, Response, UploadFile, status
 from imagekitio import ImageKit
 from imagekitio.models.UploadFileRequestOptions import UploadFileRequestOptions
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel
 
+from app.api.wardrobe import _raise_on_wardrobe_db_error
 from app.core.auth import FirebaseIdentity, get_clients, verify_firebase_token
 from app.core.clients import ServiceClients
 from app.core.config import get_settings
@@ -33,7 +34,7 @@ from app.services.garment_isolator import (
     classify_accessory_crop,
     isolate_and_classify,
 )
-from app.services.media_storage import is_valid_media_file_id, load_png, save_png
+from app.services.media_storage import owner_prefix, is_valid_media_file_id, load_png, save_png
 
 logger = logging.getLogger("lookbook.media")
 
@@ -72,7 +73,7 @@ def _prepare_classification_image(rgb_img: Image.Image, has_transparent_border: 
     return canvas
 
 
-async def _read_and_validate_image_upload_with_alpha(
+def _read_and_validate_image_upload_with_alpha(
     file: UploadFile,
 ) -> tuple[bytes, Image.Image, bool]:
     if not file.content_type or not file.content_type.startswith("image/"):
@@ -81,7 +82,7 @@ async def _read_and_validate_image_upload_with_alpha(
             detail="Only image uploads are supported.",
         )
 
-    raw = await file.read()
+    raw = file.file.read(MAX_UPLOAD_BYTES + 1)
     if not raw:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -96,6 +97,8 @@ async def _read_and_validate_image_upload_with_alpha(
 
     try:
         with Image.open(io.BytesIO(raw)) as opened:
+            if opened.width * opened.height > 16_000_000:
+                raise HTTPException(413, "Select an image of 16 megapixels or less.")
             transposed = ImageOps.exif_transpose(opened)
             transposed.load()
             has_alpha_channel = (
@@ -116,42 +119,35 @@ async def _read_and_validate_image_upload_with_alpha(
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid or corrupt image file: {exc}",
+            detail="Invalid or corrupt image file.",
         ) from exc
 
-    return raw, rgb_img, has_transparent_border
+    # Do not forward location metadata or trailing bytes to storage or AI providers.
+    clean = io.BytesIO()
+    transposed.info.clear()
+    if has_alpha_channel:
+        rgba.info.clear()
+        rgba.save(clean, format="PNG")
+    else:
+        rgb_img.info.clear()
+        rgb_img.save(clean, format="JPEG", quality=94)
+    return clean.getvalue(), rgb_img, has_transparent_border
 
 
-async def _read_and_validate_image_upload(file: UploadFile) -> tuple[bytes, Image.Image]:
-    raw, rgb_img, _ = await _read_and_validate_image_upload_with_alpha(file)
+def _read_and_validate_image_upload(file: UploadFile) -> tuple[bytes, Image.Image]:
+    raw, rgb_img, _ = _read_and_validate_image_upload_with_alpha(file)
     return raw, rgb_img
 
 
-@router.get("/imagekit-auth")
-def imagekit_auth_params(
-    identity: FirebaseIdentity = Depends(verify_firebase_token),
-    imagekit: ImageKit = Depends(get_imagekit),
-):
-    """Return short-lived ImageKit upload signature for direct mobile uploads."""
-    settings = get_settings()
-    params = imagekit.get_authentication_parameters()
-    return {
-        **params,
-        "publicKey": settings.imagekit_public_key,
-        "urlEndpoint": settings.imagekit_url_endpoint,
-        "folder": f"/lookbook/{identity.uid}",
-    }
-
-
 @router.post("/upload")
-async def upload_image(
+def upload_image(
     file: UploadFile = File(...),
     identity: FirebaseIdentity = Depends(verify_firebase_token),
     imagekit: ImageKit | None = Depends(_resolve_optional_imagekit),
     classifier: GarmentClassifierService = Depends(get_garment_classifier),
 ):
     """Validate image & wearable garment/accessory status, then upload to ImageKit under the user's folder."""
-    raw, rgb_img, has_transparent_border = await _read_and_validate_image_upload_with_alpha(file)
+    raw, rgb_img, has_transparent_border = _read_and_validate_image_upload_with_alpha(file)
     is_bad, _ = _is_blank_or_noise_frame(rgb_img)
     cls_img = _prepare_classification_image(rgb_img, has_transparent_border)
     analysis = classifier.predict_image(cls_img)
@@ -176,7 +172,7 @@ async def upload_image(
     )
     result = imagekit.upload_file(
         file=encoded,
-        file_name=file.filename or "garment.jpg",
+        file_name="garment.png" if raw.startswith(b"\x89PNG") else "garment.jpg",
         options=options,
     )
     return {
@@ -259,14 +255,15 @@ def _analyze_with_gemini(
 
 
 @router.post("/analyze-garment", response_model=GarmentAnalysisResponse)
-async def analyze_garment(
+def analyze_garment(
+    ai_consent: bool = Header(False, alias="X-AI-Consent"),
     file: UploadFile = File(...),
     _identity: FirebaseIdentity = Depends(verify_firebase_token),
     clients: ServiceClients = Depends(get_clients),
     classifier: GarmentClassifierService = Depends(get_garment_classifier),
 ):
     """Verify the uploaded image is a wearable item using the local trained classifier (with optional Gemini tag enrichment)."""
-    raw, rgb_img, has_transparent_border = await _read_and_validate_image_upload_with_alpha(file)
+    raw, rgb_img, has_transparent_border = _read_and_validate_image_upload_with_alpha(file)
     is_bad, _ = _is_blank_or_noise_frame(rgb_img)
     cls_img = _prepare_classification_image(rgb_img, has_transparent_border)
     local_res = classifier.predict_image(cls_img)
@@ -295,20 +292,20 @@ async def analyze_garment(
         confidence=local_res.confidence,
     )
 
-    if not clients.gemini_api_key:
+    if not ai_consent or not clients.gemini_api_key:
         return response
 
     settings = get_settings()
     try:
         gemini_res = _analyze_with_gemini(
             raw_bytes=raw,
-            mime_type=file.content_type or "image/jpeg",
+            mime_type="image/png" if raw.startswith(b"\x89PNG") else "image/jpeg",
             api_key=clients.gemini_api_key,
             model=settings.gemini_model,
             interactions_url=settings.gemini_interactions_url,
         )
     except Exception as exc:
-        logger.warning("Optional Gemini enrichment failed, using local classifier result: %s", exc)
+        logger.warning("Optional Gemini enrichment failed, using local classifier result: %s", type(exc).__name__)
         return response
 
     # Never allow Gemini to override a local classifier rejection.
@@ -344,7 +341,8 @@ async def analyze_garment(
 
 
 @router.post("/isolate-and-classify", response_model=PhotoIsolationResponse)
-async def isolate_and_classify_photo(
+def isolate_and_classify_photo(
+    ai_consent: bool = Header(False, alias="X-AI-Consent"),
     file: UploadFile = File(...),
     auto_save: bool = Query(default=False),
     persist_cdn: bool = Query(default=False),
@@ -357,15 +355,15 @@ async def isolate_and_classify_photo(
     Detect and isolate 1 or more garments/accessories from a single-item or multi-item photo,
     remove backgrounds into RGBA PNGs, and classify them into small categories.
     """
-    raw, rgb_img = await _read_and_validate_image_upload(file)
+    raw, rgb_img = _read_and_validate_image_upload(file)
     settings = get_settings()
 
     pipeline_res = isolate_and_classify(
         rgb_img=rgb_img,
         classifier=classifier,
         raw_bytes=raw,
-        mime_type=file.content_type or "image/jpeg",
-        gemini_api_key=clients.gemini_api_key,
+        mime_type="image/png" if raw.startswith(b"\x89PNG") else "image/jpeg",
+        gemini_api_key=clients.gemini_api_key if ai_consent else None,
         gemini_model=settings.gemini_model,
         gemini_interactions_url=settings.gemini_interactions_url,
     )
@@ -400,12 +398,14 @@ async def isolate_and_classify_photo(
         user_row = user_lookup.data[0]
 
     response_items: list[IsolatedGarmentItem] = []
+    rows = []
     for draft in pipeline_res.items:
-        local_file_id = save_png(draft.png_bytes, prefix="iso")
-        isolated_url = f"/media/files/{local_file_id}"
+        local_file_id = None
         ik_file_id: str | None = None
 
-        if (auto_save or persist_cdn) and imagekit is not None:
+        if auto_save or persist_cdn:
+            if imagekit is None:
+                raise HTTPException(status_code=503, detail="ImageKit storage is unavailable.")
             try:
                 encoded_png = base64.b64encode(draft.png_bytes).decode("ascii")
                 options = UploadFileRequestOptions(
@@ -414,13 +414,27 @@ async def isolate_and_classify_photo(
                 )
                 ik_res = imagekit.upload_file(
                     file=encoded_png,
-                    file_name=local_file_id,
+                    file_name="isolated.png",
                     options=options,
                 )
+                if not ik_res.url or not ik_res.file_id:
+                    raise ValueError("Incomplete ImageKit response")
                 isolated_url = ik_res.url
                 ik_file_id = ik_res.file_id
             except Exception as exc:
-                logger.warning("ImageKit isolated upload failed for %s, using local PNG: %s", local_file_id, exc)
+                # No DB insert has been attempted yet. Only remove files returned
+                # directly by ImageKit for this request, never client-supplied IDs.
+                for uploaded in response_items:
+                    if uploaded.imagekit_file_id:
+                        try:
+                            imagekit.delete_file(file_id=uploaded.imagekit_file_id)
+                        except Exception:
+                            logger.warning("Could not clean up interrupted garment upload", exc_info=True)
+                raise HTTPException(status_code=503, detail="Could not persist garment image.") from exc
+        else:
+            # Preview files are never saved as permanent wardrobe URLs.
+            local_file_id = save_png(draft.png_bytes, uid=identity.uid)
+            isolated_url = f"/media/files/{local_file_id}"
 
         if auto_save and user_row is not None and draft.category != Category.UNKNOWN:
             row = {
@@ -436,19 +450,7 @@ async def isolate_and_classify_photo(
                 "image_url": isolated_url,
                 "imagekit_file_id": ik_file_id,
             }
-            try:
-                clients.supabase.table("wardrobe_items").insert(row).execute()
-            except Exception as exc:
-                msg = str(exc)
-                if "23514" in msg or "wardrobe_items_category_check" in msg:
-                    raise HTTPException(
-                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                        detail=(
-                            "Database schema does not allow ACCESSORIES category yet. "
-                            "Apply sql/002_accessories_and_flatlay.sql to Supabase."
-                        ),
-                    ) from exc
-                raise
+            rows.append(row)
 
         response_items.append(
             IsolatedGarmentItem(
@@ -469,6 +471,12 @@ async def isolate_and_classify_photo(
             )
         )
 
+    if rows:
+        try:
+            clients.supabase.table("wardrobe_items").insert(rows).execute()
+        except Exception as exc:
+            _raise_on_wardrobe_db_error(exc)
+
     return PhotoIsolationResponse(
         is_wearable=True,
         is_multi_item=len(response_items) > 1,
@@ -478,11 +486,11 @@ async def isolate_and_classify_photo(
 
 
 @router.get("/files/{file_id}", name="get_processed_media_file")
-def get_processed_media_file(file_id: str):
+def get_processed_media_file(file_id: str, identity: FirebaseIdentity = Depends(verify_firebase_token)):
     """Serve a locally stored background-removed RGBA PNG file."""
-    if not is_valid_media_file_id(file_id):
+    if not file_id.startswith(owner_prefix(identity.uid)) or not is_valid_media_file_id(file_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Processed media file not found.")
     png_bytes = load_png(file_id)
     if png_bytes is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Processed media file not found.")
-    return Response(content=png_bytes, media_type="image/png")
+    return Response(content=png_bytes, media_type="image/png", headers={"Cache-Control": "private, no-store"})

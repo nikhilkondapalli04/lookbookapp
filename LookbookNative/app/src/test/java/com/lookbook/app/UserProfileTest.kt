@@ -81,6 +81,25 @@ class UserProfileTest {
     }
 
     @Test
+    fun cloudRefreshKeepsOfflineItemsOnlyOnTheirOwnShelf() {
+        val local = ClothingItem("offline-test", "Tee", category = Category.TOPS, colour = ColourFamily.WHITE)
+        val remote = local.copy(id = "remote")
+        WardrobeStore.switchUser("local@test.com")
+        try {
+            WardrobeStore.add(local)
+            WardrobeStore.replaceAllForCurrentUser(listOf(remote))
+            WardrobeStore.replaceAllForCurrentUser(emptyList())
+            assertEquals(listOf(local), WardrobeStore.items.value)
+            WardrobeStore.switchUser("other@test.com")
+            assertEquals(0, WardrobeStore.count())
+            WardrobeStore.switchUser("LOCAL@test.com")
+            assertEquals(listOf(local), WardrobeStore.items.value)
+        } finally {
+            WardrobeStore.switchUser(null)
+        }
+    }
+
+    @Test
     fun shelvesAreIsolatedPerUser() {
         WardrobeStore.switchUser("a@test.com")
         assertEquals(0, WardrobeStore.count())

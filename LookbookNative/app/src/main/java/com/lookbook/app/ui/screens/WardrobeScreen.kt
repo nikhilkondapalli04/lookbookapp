@@ -254,15 +254,39 @@ fun WardrobeScreen(
             gateAndProcessBitmap(decoded, uri.toString())
         }
     }
+    var captureName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val captureDir = java.io.File(context.cacheDir, "captures")
+    fun captureUri(photo: java.io.File) = androidx.core.content.FileProvider.getUriForFile(
+        context, context.packageName + ".capture", photo
+    )
     val cameraShot =
-        rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
-            gateAndProcessBitmap(bmp, null)
+        rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+            val name = captureName ?: return@rememberLauncherForActivityResult
+            captureName = null
+            val photo = java.io.File(captureDir, name)
+            scope.launch {
+                try {
+                    if (taken) {
+                        val decoded = ImageDecoder.decodeNormalizedBitmap(context, captureUri(photo), maxDim = 1024)
+                        gateAndProcessBitmap(decoded, null)
+                    }
+                } finally {
+                    photo.delete()
+                }
+            }
         }
     val cameraPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
                 cameraDenied = false
-                cameraShot.launch(null)
+                runCatching {
+                    captureDir.mkdirs()
+                    val photo = java.io.File.createTempFile("photo_", ".jpg", captureDir)
+                    captureName = photo.name
+                    cameraShot.launch(captureUri(photo))
+                }.onFailure {
+                    scope.launch { snackbar.showSnackbar("Camera unavailable. Choose a gallery photo instead.") }
+                }
             } else {
                 cameraDenied = true
                 scope.launch { snackbar.showSnackbar("Camera blocked — use gallery instead.") }

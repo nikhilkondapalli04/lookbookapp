@@ -9,14 +9,14 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from torchvision import datasets
+from cifar_samples import CifarSamples
 
 from app.api.media import MAX_UPLOAD_BYTES, get_imagekit
 from app.core.auth import FirebaseIdentity, get_clients, verify_firebase_token
 from app.core.clients import ServiceClients
 from app.main import app
 from app.ml.features import extract_lite_features_from_rgb_array
-from app.ml.model import predict_lite_from_json
+from app.ml.lite import predict_lite_from_json
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 NATIVE_LITE_PATH = (
@@ -150,8 +150,8 @@ def test_unseen_household_objects_clothing_and_exif_gating():
     ][:15]
 
     # Official unseen test splits (never touched during train/val/calibration)
-    cifar10_test = datasets.CIFAR10(root=str(CIFAR10_DIR), train=False, download=False)
-    cifar100_test = datasets.CIFAR100(root=str(CIFAR100_DIR), train=False, download=False)
+    cifar10_test = CifarSamples(CIFAR10_DIR, 10)
+    cifar100_test = CifarSamples(CIFAR100_DIR, 100)
     household_classes = {"cup", "table", "chair", "bottle", "bowl", "lamp", "keyboard", "telephone", "couch", "clock"}
     household_indices = [
         i for i, lbl in enumerate(cifar100_test.targets)

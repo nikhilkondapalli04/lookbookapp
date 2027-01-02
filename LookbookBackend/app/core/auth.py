@@ -1,3 +1,7 @@
+from collections import OrderedDict
+from threading import Lock
+from time import monotonic
+import re
 from dataclasses import dataclass
 
 from fastapi import Depends, HTTPException, Request, status
@@ -16,6 +20,7 @@ class FirebaseIdentity:
     uid: str
     email: str
     name: str | None = None
+    auth_time: int = 0
 
 
 def get_clients(request: Request) -> ServiceClients:
@@ -36,6 +41,7 @@ def get_supabase(clients: ServiceClients = Depends(get_clients)) -> SupabaseClie
 
 
 def verify_firebase_token(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     clients: ServiceClients = Depends(get_clients),
 ) -> FirebaseIdentity:
@@ -52,7 +58,7 @@ def verify_firebase_token(
         )
 
     try:
-        decoded = fb_auth.verify_id_token(credentials.credentials)
+        decoded = fb_auth.verify_id_token(credentials.credentials, check_revoked=True)
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -60,6 +66,11 @@ def verify_firebase_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    uid = decoded.get("uid", "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", uid):
+        raise HTTPException(401, "Unsupported account identifier.")
+    if request.method == "POST" and request.url.path.startswith(("/media/", "/recommendations")):
+        enforce_budget(uid)
     email = (decoded.get("email") or "").strip().lower()
     if not email:
         raise HTTPException(
@@ -69,6 +80,7 @@ def verify_firebase_token(
 
     return FirebaseIdentity(
         uid=decoded["uid"],
+        auth_time=int(decoded.get("auth_time", 0)),
         email=email,
         name=decoded.get("name"),
     )
@@ -91,3 +103,22 @@ def get_current_user_record(
             detail="User profile not found. Call POST /users/sync first.",
         )
     return res.data[0]
+
+
+# Per-process burst limit. Configure a shared edge quota for multiple instances.
+_windows: OrderedDict[str, tuple[float, int]] = OrderedDict()
+_lock = Lock()
+
+
+def enforce_budget(uid: str) -> None:
+    now = monotonic()
+    with _lock:
+        start, count = _windows.get(uid, (now, 0))
+        if now - start >= 60:
+            start, count = now, 0
+        if count >= 40:
+            raise HTTPException(429, "Please retry later.", headers={"Retry-After": "60"})
+        _windows[uid] = (start, count + 1)
+        _windows.move_to_end(uid)
+        if len(_windows) > 10000:
+            _windows.popitem(last=False)

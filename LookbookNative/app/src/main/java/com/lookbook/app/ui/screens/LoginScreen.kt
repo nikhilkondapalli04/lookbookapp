@@ -163,6 +163,19 @@ fun LoginScreen(
             }
         }
         Spacer(Modifier.height(16.dp))
+        var resetStatus by remember { mutableStateOf<String?>(null) }
+        TextButton(onClick = {
+            if (!emailValid) resetStatus = "Enter your email above first."
+            else runCatching {
+                com.google.firebase.auth.FirebaseAuth.getInstance().sendPasswordResetEmail(email.trim())
+                    .addOnCompleteListener {
+                        resetStatus = if (it.isSuccessful) "If your account supports password reset, check your email."
+                        else "Could not send the reset request. Check your connection."
+                    }
+            }.onFailure { resetStatus = "Password reset is unavailable." }
+        }) { Text("Forgot password?") }
+        resetStatus?.let { Text(it) }
+        PrivacyLink()
         TextButton(onClick = onGoSignup) { Text("New here? Sign up & build your profile") }
     }
 }
@@ -177,4 +190,15 @@ fun LoginPreviewLight() {
 @Composable
 fun LoginPreviewDark() {
     LookbookTheme(darkTheme = true) { LoginScreen() }
+}
+
+@Composable
+internal fun PrivacyLink() {
+    val handler = androidx.compose.ui.platform.LocalUriHandler.current
+    var failed by remember { mutableStateOf(false) }
+    val url = com.lookbook.app.BuildConfig.BACKEND_BASE_URL + "privacy"
+    TextButton(onClick = { failed = runCatching { handler.openUri(url) }.isFailure }) {
+        Text("Privacy and account deletion")
+    }
+    if (failed) Text(url)
 }

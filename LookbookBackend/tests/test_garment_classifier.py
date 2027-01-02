@@ -15,7 +15,7 @@ from app.ml.features import (
     extract_lite_features,
     extract_lite_features_from_rgb_array,
 )
-from app.ml.model import predict_lite_from_json
+from app.ml.lite import predict_lite_from_json
 from app.schemas.models import Category, ColourFamily, Pattern
 from app.services.garment_classifier import GarmentClassifierService, decode_image_bytes
 
@@ -152,3 +152,34 @@ def test_eval_metrics_report_meets_acceptance_bars():
     assert lite["non_clothing_fpr"] <= 0.12
     assert "dress_recall" in backend
     assert len(backend["confusion_matrix"]) == 2
+
+
+def test_numpy_backend_uses_trained_category_head(monkeypatch):
+    from app.services import garment_classifier as classifier
+
+    native = GarmentClassifierService() if classifier._TORCH_AVAILABLE else None
+    monkeypatch.setattr(classifier, "_TORCH_AVAILABLE", False)
+    service = GarmentClassifierService()
+    assert service.numpy_model is not None
+    samples = BACKEND_ROOT / "data/samples/verification/single_items"
+    for category in ("BOTTOMS", "SHOES", "OUTERWEAR"):
+        predictions = []
+        for path in sorted((samples / category).glob("*.jpg")):
+            image = path.read_bytes()
+            result = service.predict_bytes(image)
+            predictions.append(result.category.value)
+            if native is not None:
+                expected = native.predict_bytes(image)
+                assert result.category == expected.category
+                assert result.wearable_prob == pytest.approx(expected.wearable_prob, abs=1e-4)
+                assert result.category_confidence == pytest.approx(expected.category_confidence, abs=1e-4)
+        assert category in predictions
+
+def test_direct_classifier_single_item_categories():
+    service = GarmentClassifierService()
+    manifest = json.loads((BACKEND_ROOT / "data/samples/verification/manifest.json").read_text())
+    singles = [s for s in manifest["samples"] if s["sample_type"] == "single_item"]
+    assert len(singles) >= 18
+    for sample in singles:
+        result = service.predict_bytes((BACKEND_ROOT / sample["rel_path"]).read_bytes())
+        assert result.is_wearable and result.category.value == sample["expected_category"], sample["id"]

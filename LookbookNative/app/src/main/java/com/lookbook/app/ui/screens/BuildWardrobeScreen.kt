@@ -202,6 +202,7 @@ fun BuildWardrobeScreen(
             }
         }
         Spacer(Modifier.height(16.dp))
+        PrivacyLink()
         TextButton(onClick = onBackToLogin) { Text("Already have an account? Log in") }
         Spacer(Modifier.height(24.dp))
     }

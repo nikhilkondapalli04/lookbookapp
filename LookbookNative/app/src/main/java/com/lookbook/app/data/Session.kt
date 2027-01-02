@@ -15,20 +15,7 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import kotlin.math.min
 
-// ─── Accounts + per-user storage ─────────────────────────────────────────────
-// Local-first: accounts and profiles persist in SharedPreferences keyed by
-// normalized email, and WardrobeStore keeps one isolated shelf per email.
-// Cloud seam: when Firebase is added, replace the body of signUp/signIn/
-// saveProfile with Firestore (users/{uid}, wardrobe subcollection) + Storage
-// (wardrobe/{uid}/…), keyed by the same normalized email / Firebase UID.
-// Firebase setup needed (do in console, then paste google-services.json):
-//  1. Firebase console → create project → add Android app (package
-//     com.lookbook.app, add your debug SHA-1 from `keytool -list`).
-//  2. Authentication → Sign-in method → enable Email/Password AND Google.
-//  3. Create OAuth web client ID → put it in the Credential Manager request.
-//  4. Firestore + Storage → create database/bucket, add per-user rules:
-//     users/{uid} readable/writable only by that uid.
-
+// Firebase authenticates accounts. Preferences cache profile data only.
 object AuthSession {
     private const val PREFS = "lookbook_users"
     private const val KEY_LAST = "last_email"
@@ -48,6 +35,18 @@ object AuthSession {
 
     fun init(ctx: Context) {
         appContext = ctx.applicationContext
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        for ((key, value) in prefs.all) {
+            if (key.startsWith("user_") && value is String) {
+                val obj = runCatching { JSONObject(value) }.getOrNull() ?: continue
+                if (obj.has("pass")) {
+                    obj.remove("pass")
+                    editor.putString(key, obj.toString())
+                }
+            }
+        }
+        editor.apply()
     }
 
     // ── storage helpers ──
@@ -180,8 +179,9 @@ object AuthSession {
      * Step 1 of email sign-up: registers email + password and leaves profile
      * details to be completed on CompleteProfileScreen.
      */
-    fun signUpCredentials(email: String, password: String): String? {
+    internal fun signUpCredentials(email: String, password: String): String? {
         val key = normalizeEmail(email)
+        if (!matchesFirebase(key)) return "Sign in again."
         if (!isEmailValid(key)) return "Enter a valid email address."
         if (password.length < 6) return "Password must be at least 6 characters."
         if (read(userKey(key)) != null) return "Account already exists — please log in."
@@ -203,7 +203,6 @@ object AuthSession {
             .put("faceLabel", "")
             .put("faceHex", "")
             .put("style", starter.style)
-            .put("pass", sha256(password))
             .put("google", false)
             .put("profileComplete", false)
         write(userKey(key), o.toString())
@@ -221,6 +220,7 @@ object AuthSession {
      */
     fun updateProfile(profile: UserProfile): String? {
         val key = normalizeEmail(profile.email)
+        if (!matchesFirebase(key)) return "Sign in again."
         val validationError = validateProfile(
             name = profile.name,
             heightCm = profile.heightCm,
@@ -260,57 +260,13 @@ object AuthSession {
         }
     }
 
-    /** Returns null on success, otherwise an error message for the UI. */
-    fun signUp(profile: UserProfile, password: String): String? {
-        val key = normalizeEmail(profile.email)
-        if (read(userKey(key)) != null) return "Account already exists — please log in."
-        val errs = validateSignup(
-            profile.name, key, password,
-            profile.heightCm, profile.weightKg, profile.faceColorHex
-        )
-        if (errs.isNotEmpty()) return errs.first()
-        val o = JSONObject()
-            .put("name", profile.name.trim())
-            .put("email", key)
-            .put("height", profile.heightCm)
-            .put("weight", profile.weightKg.toDouble())
-            .put("faceLabel", profile.faceColorLabel)
-            .put("faceHex", profile.faceColorHex)
-            .put("style", profile.style)
-            .put("pass", sha256(password))
-            .put("google", false)
-        write(userKey(key), o.toString())
-        write(KEY_LAST, key)
-        _currentEmail.value = key
-        _currentProfile.value = profile.copy(email = key)
-        _currentFacePhoto.value = loadFacePhoto(key)
-        WardrobeStore.switchUser(key)
-        return null
-    }
-
-    /** Returns null on success, otherwise an error message for the UI. */
-    fun signIn(email: String, password: String): String? {
-        val key = normalizeEmail(email)
-        val (profile, o) = loadProfile(key)
-            ?: return "No account for this email — create one first."
-        if (o.optBoolean("google", false) && o.optString("pass", "").isEmpty()) {
-            return "This account uses Google — tap Continue with Google."
-        }
-        if (o.optString("pass", "") != sha256(password)) return "Wrong password."
-        write(KEY_LAST, key)
-        _currentEmail.value = key
-        _currentProfile.value = profile
-        _currentFacePhoto.value = loadFacePhoto(key)
-        WardrobeStore.switchUser(key)
-        return null
-    }
-
     /**
      * Signs in or provisions a local profile for a Firebase-authenticated Google user.
      * Returns null on success, otherwise an error message for the UI.
      */
     fun signInWithGoogle(email: String, displayName: String?): String? {
         val key = normalizeEmail(email)
+        if (!matchesFirebase(key)) return "Sign in again."
         if (!isEmailValid(key)) return "Google account did not provide a valid email."
         val existing = loadProfile(key)
         val profile = if (existing != null) {
@@ -340,7 +296,6 @@ object AuthSession {
                 .put("faceLabel", created.faceColorLabel)
                 .put("faceHex", created.faceColorHex)
                 .put("style", created.style)
-                .put("pass", "")
                 .put("google", true)
                 .put("profileComplete", false)
             write(userKey(key), o.toString())
@@ -354,7 +309,49 @@ object AuthSession {
         return null
     }
 
+    private fun matchesFirebase(email: String): Boolean {
+        if (appContext == null) return true // JVM profile tests without Android storage
+        return runCatching {
+            val user = FirebaseAuth.getInstance().currentUser ?: return false
+            if (user.email?.let(::normalizeEmail) != email) return false
+            val previous = read("uid_$email")
+            if (previous != null && previous != user.uid) return false
+            if (previous == null) write("uid_$email", user.uid)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun aiAllowed(): Boolean {
+        val email = _currentEmail.value ?: return false
+        return matchesFirebase(email) && read("ai_allow_$email") == "yes"
+    }
+
+    fun setAiAllowed(enabled: Boolean) {
+        val email = _currentEmail.value ?: return
+        write("ai_allow_$email", if (enabled) "yes" else null)
+    }
+
+    fun forgetAccount(email: String) {
+        val key = normalizeEmail(email)
+        appContext?.let { ctx ->
+            avatarFile(ctx, key).delete()
+            WardrobeStore.forget(ctx, key)
+        }
+        write(userKey(key), null)
+        write("ai_allow_$key", null)
+        write("uid_$key", null)
+        if (_currentEmail.value == key) signOut()
+    }
+
     fun signOut() {
+        PendingUpload.clear()
+        ImageCache.clear()
+        RecommendationSession.lastResults = emptyList()
+        // With no Android context this map is the JVM tests' backing store.
+        if (appContext != null) {
+            facePhotoMem.clear()
+            com.lookbook.app.ai.FlatLayBitmapProcessor.clearCache()
+        }
         appContext?.let { ctx ->
             try {
                 if (FirebaseApp.getApps(ctx).isNotEmpty()) {
@@ -375,6 +372,7 @@ object AuthSession {
     fun restoreLast(): Boolean {
         val last = read(KEY_LAST) ?: return false
         val normalized = normalizeEmail(last)
+        if (!matchesFirebase(normalized)) return false
         val (profile, _) = loadProfile(normalized) ?: return false
         _currentEmail.value = normalized
         _currentProfile.value = profile
@@ -383,73 +381,39 @@ object AuthSession {
         return true
     }
 
-    /**
-     * Authenticates email/password with Firebase Auth when configured, then syncs
-     * local session + backend profile, falling back to local SharedPreferences.
-     */
     suspend fun signInEmailWithFirebase(email: String, password: String): String? {
         val key = normalizeEmail(email)
-        val ctx = appContext
-        val firebaseReady = ctx != null && try {
-            FirebaseApp.getApps(ctx).isNotEmpty() || FirebaseApp.initializeApp(ctx) != null
-        } catch (_: Exception) {
-            false
-        }
-
-        if (firebaseReady) {
-            try {
-                FirebaseAuth.getInstance().signInWithEmailAndPassword(key, password).await()
-                val remoteProfile = BackendRepository.fetchMe()
-                if (remoteProfile != null) {
-                    updateProfile(remoteProfile)
-                    return null
-                }
-                // Local profile may already exist; if not, provision minimal starter.
-                if (loadProfile(key) == null) {
-                    signUpCredentials(key, password)
-                } else {
-                    val (profile, _) = loadProfile(key)!!
+        return try {
+            FirebaseAuth.getInstance().signInWithEmailAndPassword(key, password).await()
+            if (!matchesFirebase(key)) return "Sign in again."
+            val remote = BackendRepository.fetchMe()
+            when {
+                remote != null -> updateProfile(remote)
+                loadProfile(key) == null -> signUpCredentials(key, password)
+                else -> {
                     write(KEY_LAST, key)
-                    _currentEmail.value = key
-                    _currentProfile.value = profile
-                    _currentFacePhoto.value = loadFacePhoto(key)
-                    WardrobeStore.switchUser(key)
+                    if (restoreLast()) null else "Sign in again."
                 }
-                return null
-            } catch (e: Exception) {
-                // If user only exists locally (pre-Firebase account), allow local login fallback.
-                if (loadProfile(key) != null) {
-                    return signIn(key, password)
-                }
-                return e.localizedMessage ?: "Firebase email login failed."
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            "Unable to sign in. Check your credentials and connection."
         }
-        return signIn(key, password)
     }
 
-    /**
-     * Registers email/password with Firebase Auth when configured, plus local credentials.
-     */
     suspend fun signUpEmailWithFirebase(email: String, password: String): String? {
         val key = normalizeEmail(email)
         if (!isEmailValid(key)) return "Enter a valid email address."
         if (password.length < 6) return "Password must be at least 6 characters."
-
-        val ctx = appContext
-        val firebaseReady = ctx != null && try {
-            FirebaseApp.getApps(ctx).isNotEmpty() || FirebaseApp.initializeApp(ctx) != null
+        return try {
+            FirebaseAuth.getInstance().createUserWithEmailAndPassword(key, password).await()
+            signUpCredentials(key, password)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
-            false
+            "Unable to create account. Check your connection or try signing in."
         }
-
-        if (firebaseReady) {
-            try {
-                FirebaseAuth.getInstance().createUserWithEmailAndPassword(key, password).await()
-            } catch (e: Exception) {
-                return e.localizedMessage ?: "Firebase sign-up failed."
-            }
-        }
-        return signUpCredentials(key, password)
     }
 
     suspend fun syncCurrentProfileToBackend(

@@ -103,7 +103,7 @@ class ProfileAndNavigationTest {
         assertFalse(AuthSession.restoreLast())
 
         // Sign back in, simulate app process restart (StateFlows cleared, storage kept), and restoreLast.
-        assertNull(AuthSession.signIn("ava@example.com", "secret1"))
+        assertNull(AuthSession.signInWithGoogle("ava@example.com", "Ava"))
         AuthSession.simulateProcessRestartForTests()
         assertNull(AuthSession.currentProfile.value)
 
@@ -163,7 +163,7 @@ class ProfileAndNavigationTest {
         assertFalse(AuthSession.restoreLast())
 
         // Sign back in restores currentFacePhoto.
-        assertNull(AuthSession.signIn("ava@example.com", "secret1"))
+        assertNull(AuthSession.signInWithGoogle("ava@example.com", "Ava"))
         assertSame(avaBitmap, AuthSession.currentFacePhoto.value)
 
         // Switching to another user without a photo clears currentFacePhoto.
@@ -171,7 +171,7 @@ class ProfileAndNavigationTest {
         assertNull(AuthSession.currentFacePhoto.value)
 
         // Restoring Ava after a simulated process restart reloads Ava's photo.
-        assertNull(AuthSession.signIn("ava@example.com", "secret1"))
+        assertNull(AuthSession.signInWithGoogle("ava@example.com", "Ava"))
         AuthSession.simulateProcessRestartForTests()
         assertNull(AuthSession.currentFacePhoto.value)
         assertTrue(AuthSession.restoreLast())

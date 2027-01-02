@@ -87,7 +87,10 @@ class GarmentClassifierService:
         self.model = None
         self.lite_weights: dict | None = None
 
-        if _TORCH_AVAILABLE and resolved_model.is_file() and resolved_meta.is_file():
+        self.numpy_model = None
+        archive = resolved_model.with_suffix(".npz")
+        use_torch = _TORCH_AVAILABLE and resolved_model.is_file()
+        if (use_torch or archive.is_file()) and resolved_meta.is_file():
             self.meta = json.loads(resolved_meta.read_text(encoding="utf-8"))
             self.input_size: int = int(self.meta.get("input_size", 128))
             self.categories: list[str] = list(self.meta.get("categories", WEARABLE_CATEGORIES))
@@ -101,6 +104,10 @@ class GarmentClassifierService:
             else:
                 self.threshold = max(0.65, base_threshold)
 
+            if not use_torch:
+                from app.ml.numpy_model import NumpyGarmentModel
+                self.numpy_model = NumpyGarmentModel(archive)
+                return
             self.device = torch.device("cpu")
             self.model = GarmentDualHeadNet(num_categories=len(self.categories), pretrained=False)
             state = torch.load(resolved_model, map_location=self.device, weights_only=True)
@@ -139,6 +146,8 @@ class GarmentClassifierService:
         arr = np.asarray(resized, dtype=np.float32) / 255.0
         chw = np.transpose(arr, (2, 0, 1))
         norm = (chw - self.mean) / np.maximum(self.std, 1e-6)
+        if self.numpy_model is not None:
+            return norm
         return torch.from_numpy(norm).unsqueeze(0).to(self.device)
 
     def _predict_lite(self, rgb_img: Image.Image) -> tuple[float, np.ndarray]:
@@ -166,7 +175,9 @@ class GarmentClassifierService:
 
     def predict_image(self, img: Image.Image) -> GarmentClassificationResult:
         rgb_img = ImageOps.exif_transpose(img).convert("RGB")
-        if self.model is not None:
+        if self.numpy_model is not None:
+            wearable_prob, cat_probs = self.numpy_model.predict(self._preprocess(rgb_img))
+        elif self.model is not None:
             tensor = self._preprocess(rgb_img)
             with torch.no_grad():
                 wearable_logit, category_logits = self.model(tensor)
@@ -201,6 +212,22 @@ class GarmentClassifierService:
             category = Category.UNKNOWN
 
         colour, _colour_conf, pattern, _pattern_conf = analyze_colour_and_pattern(rgb_img)
+        # The five-class head has no accessory output, even for a clear watch.
+        # Keep the wearable gate intact and reuse the isolation shape checks.
+        from app.services.garment_isolator import classify_accessory_crop
+
+        accessory = classify_accessory_crop(rgb_img)
+        if accessory.is_accessory:
+            return GarmentClassificationResult(
+                is_wearable=True,
+                wearable_prob=wearable_prob,
+                category=Category.ACCESSORIES,
+                category_confidence=accessory.confidence,
+                colour=colour,
+                pattern=pattern,
+                confidence=accessory.confidence,
+                reason=accessory.reason,
+            )
         return GarmentClassificationResult(
             is_wearable=True,
             wearable_prob=wearable_prob,

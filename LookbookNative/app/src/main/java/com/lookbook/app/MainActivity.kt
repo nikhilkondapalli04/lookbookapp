@@ -47,6 +47,7 @@ import com.lookbook.app.ui.theme.LookbookTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WardrobeStore.init(applicationContext)
         AuthSession.init(applicationContext)
         val loggedIn = AuthSession.restoreLast()
         enableEdgeToEdge()
@@ -66,10 +67,37 @@ fun LookbookApp(startLoggedIn: Boolean = false) {
     val currentEmail by AuthSession.currentEmail.collectAsState()
     val context = LocalContext.current
 
+    val wardrobeItems by WardrobeStore.items.collectAsState()
+    val offlineIds = wardrobeItems.filter { it.id.startsWith("offline-") }.map { it.id }
+    LaunchedEffect(currentEmail, offlineIds) {
+        val owner = currentEmail ?: return@LaunchedEffect
+        var retryMs = 15000L
+        while (offlineIds.isNotEmpty() && owner == AuthSession.currentEmail.value) {
+            for (item in WardrobeStore.items.value.filter { it.id in offlineIds }) {
+                if (item.id.matches(Regex("offline-[a-fA-F0-9-]{36}"))) {
+                    val file = java.io.File(context.filesDir, item.id + ".png")
+                    val bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        android.graphics.BitmapFactory.decodeFile(file.path)
+                    } ?: continue
+                    val result = BackendRepository.uploadAndCreateItemOutcome(item, bitmap, owner)
+                    if (result is com.lookbook.app.data.UploadCreateOutcome.Success &&
+                        WardrobeStore.completeUpload(owner, item.id, result.item)) {
+                        file.delete()
+                        break
+                    }
+                }
+            }
+            kotlinx.coroutines.delay(retryMs)
+            retryMs = minOf(300000L, retryMs * 2)
+        }
+    }
+
     LaunchedEffect(currentEmail) {
         if (currentEmail != null) {
             BackendRepository.fetchWardrobe()?.let { remoteItems ->
-                WardrobeStore.replaceAllForCurrentUser(remoteItems)
+                if (AuthSession.currentEmail.value == currentEmail) {
+                    WardrobeStore.replaceAllForCurrentUser(remoteItems)
+                }
             }
         }
     }
@@ -178,8 +206,8 @@ fun LookbookApp(startLoggedIn: Boolean = false) {
                     }
                     composable(Routes.COLLECTIONS) {
                         CollectionsScreen(
-                            onApprove = { navController.navigate(Routes.WARDROBE) },
-                            onCancel = { navController.navigate(Routes.WARDROBE) }
+                            onApprove = { navController.popBackStack(Routes.WARDROBE, false) },
+                            onCancel = { navController.popBackStack(Routes.WARDROBE, false) }
                         )
                     }
                     composable(Routes.DISCOVER) {

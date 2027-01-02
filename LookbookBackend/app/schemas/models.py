@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class Category(str, Enum):
@@ -114,7 +114,24 @@ class UserProfileResponse(BaseModel):
     created_at: datetime | None = None
 
 
-class WardrobeItemCreate(BaseModel):
+class WardrobeMediaInput(BaseModel):
+    image_url: str | None = None
+
+    @field_validator("image_url")
+    @classmethod
+    def reject_preview_url(cls, value: str | None) -> str | None:
+        if value and "/media/files/" in value:
+            raise ValueError("Upload the image to permanent storage before saving a wardrobe item.")
+        if value:
+            from urllib.parse import urlsplit
+            url = urlsplit(value)
+            if url.scheme != "https" or not url.hostname or url.username or url.password:
+                raise ValueError("Only HTTPS media links are accepted.")
+        return value
+
+
+class WardrobeItemCreate(WardrobeMediaInput):
+    client_id: str | None = Field(None, pattern="^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
     name: str = Field(min_length=1, max_length=120)
     brand: str = ""
     size: str = ""
@@ -123,11 +140,10 @@ class WardrobeItemCreate(BaseModel):
     pattern: Pattern = Pattern.SOLID
     formality: Formality = Formality.CASUAL
     vibes: list[Vibe] = Field(default_factory=list)
-    image_url: str | None = None
     imagekit_file_id: str | None = None
 
 
-class WardrobeItemUpdate(BaseModel):
+class WardrobeItemUpdate(WardrobeMediaInput):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     brand: str | None = None
     size: str | None = None
@@ -136,7 +152,6 @@ class WardrobeItemUpdate(BaseModel):
     pattern: Pattern | None = None
     formality: Formality | None = None
     vibes: list[Vibe] | None = None
-    image_url: str | None = None
     imagekit_file_id: str | None = None
 
 
@@ -158,7 +173,7 @@ class WardrobeItemResponse(BaseModel):
 
 class WornLogCreate(BaseModel):
     outfit_id: str = Field(min_length=1)
-    item_ids: list[str] = Field(default_factory=list)
+    item_ids: list[str] = Field(min_length=1, max_length=20)
     occasion: Occasion
     worn_date: date | None = None
 

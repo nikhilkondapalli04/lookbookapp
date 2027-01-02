@@ -66,6 +66,8 @@ fun OutfitDetailScreen(
 ) {
     val wardrobe by WardrobeStore.items.collectAsState()
     val scope = rememberCoroutineScope()
+    var logging by remember(outfitId) { mutableStateOf(false) }
+    var logFailed by remember(outfitId) { mutableStateOf(false) }
     var currentOutfit by remember(outfitId, wardrobe) {
         mutableStateOf(
             RecommendationSession.lastResults.find { it.id == outfitId }
@@ -197,11 +199,20 @@ fun OutfitDetailScreen(
             }
         }
         Spacer(Modifier.height(20.dp))
+        if (logFailed) Text("Not saved. Check your sign-in, connection and wardrobe sync, then retry.",
+            color = MaterialTheme.colorScheme.error)
         Button(
+            enabled = !logging,
             onClick = {
+                if (logging) return@Button
+                logging = true
                 scope.launch {
-                    BackendRepository.logWorn(outfit)
-                    onLogWorn()
+                    try {
+                        logFailed = !BackendRepository.logWorn(outfit)
+                        if (!logFailed) onLogWorn()
+                    } finally {
+                        logging = false
+                    }
                 }
             },
             modifier = Modifier
